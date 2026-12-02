@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/session";
 import { canManageFollowUp, canManageSystem } from "@/lib/permissions";
 import { firstError } from "@/lib/validation";
 import { writeAudit } from "@/lib/audit";
-import { bangkokDateToUtc, formatThaiDate } from "@/lib/datetime";
+import { bangkokDateToUtc, formatThaiDate, utcToBangkokDateInput } from "@/lib/datetime";
 import { notifyDepartmentUsers } from "@/lib/notifications";
 import { FOLLOW_UP_LABEL, FOLLOW_UP_STATUSES } from "@/lib/tracking";
 
@@ -56,7 +56,10 @@ export async function saveFollowUpAction(_prev: FollowUpState, formData: FormDat
   if (!department || !year) return { error: "ไม่พบส่วนงานหรือปีบัญชี" };
 
   const dueAt = input.dueDate ? bangkokDateToUtc(input.dueDate, true) : null;
-  if (input.dueDate && !dueAt) return { error: "รูปแบบวันที่ไม่ถูกต้อง" };
+  // แปลงกลับต้องได้วันเดิม - กันวันที่ไม่มีจริงอย่าง 2026-02-30 ที่ Date.UTC ปัดข้ามไปเดือนถัดไปเงียบๆ
+  if (input.dueDate && (!dueAt || utcToBangkokDateInput(dueAt) !== input.dueDate)) {
+    return { error: "วันที่นัดส่งไม่ถูกต้อง" };
+  }
 
   const key = {
     fiscalYearId_departmentId_quarter: {

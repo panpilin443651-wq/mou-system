@@ -116,7 +116,8 @@ export function LineChart({
 }) {
   const W = 640;
   const H = 240;
-  const pad = { l: 36, r: 16, t: 14, b: 40 };
+  // ขอบซ้าย/ขวากว้างพอให้ป้ายแกนนอนตัวแรกและตัวสุดท้าย (จัดกึ่งกลางที่จุด) ไม่ถูกตัด
+  const pad = { l: 48, r: 44, t: 14, b: 40 };
   const iw = W - pad.l - pad.r;
   const ih = H - pad.t - pad.b;
   const x = (i: number) => pad.l + (xLabels.length <= 1 ? iw / 2 : (i / (xLabels.length - 1)) * iw);

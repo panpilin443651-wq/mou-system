@@ -282,7 +282,7 @@ export default async function DepartmentDetailPage({
         </p>
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
         {/* ---- หลักฐาน ---- */}
         <section className={CARD}>
           <div className={CARD_HEAD}>

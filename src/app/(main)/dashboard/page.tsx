@@ -190,7 +190,7 @@ export default async function DashboardPage({
 
       {/* ---- สถานะ (โดนัท) + สิ่งที่ต้องติดตาม ---- */}
       <div className="grid gap-6 lg:grid-cols-5">
-        <section className={`${CARD} lg:col-span-2`}>
+        <section className={`${CARD} min-w-0 lg:col-span-2`}>
           <div className={CARD_HEAD}>
             <h2 className="font-semibold">สถานะการรายงานผลไตรมาส {quarter}</h2>
             <p className="mt-0.5 text-sm text-slate-600">นับเป็นส่วนงาน · &quot;รายงานแล้ว&quot; = หัวหน้าส่วนงานกดส่งผลครบทุกตัวชี้วัด</p>
@@ -212,7 +212,7 @@ export default async function DashboardPage({
           </div>
         </section>
 
-        <section className={`${CARD} lg:col-span-3`}>
+        <section className={`${CARD} min-w-0 lg:col-span-3`}>
           <div className={`${CARD_HEAD} flex items-baseline justify-between gap-3`}>
             <div>
               <h2 className="font-semibold">เรื่องที่ต้องติดตาม</h2>
@@ -308,7 +308,7 @@ export default async function DashboardPage({
           </div>
           <div className={`${CARD_BODY} grid gap-6 lg:grid-cols-2`}>
             {lineGroups.map((g) => (
-              <div key={g.name}>
+              <div key={g.name} className="min-w-0">
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="font-semibold text-brand-ink">
                     {g.name} <span className="text-sm font-normal text-slate-500">{g.rows.length} ส่วนงาน</span>

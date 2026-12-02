@@ -161,16 +161,31 @@ export default async function FollowUpPage({
               </div>
               <div>
                 {canEdit ? (
-                  <FollowUpForm
-                    fiscalYearId={year.id}
-                    departmentId={d.id}
-                    departmentCode={d.code}
-                    quarter={quarter}
-                    status={d.followUp?.status ?? "PENDING"}
-                    dueDate={d.followUp?.dueAt ? utcToBangkokDateInput(d.followUp.dueAt) : ""}
-                    note={d.followUp?.note ?? ""}
-                    statuses={FOLLOW_UP_STATUSES.map((s) => ({ value: s, label: FOLLOW_UP_LABEL[s] }))}
-                  />
+                  // พับฟอร์มไว้ ไม่งั้น 30 ฟอร์มทำให้หน้ายาวเกินไล่อ่าน · กดเปิดเฉพาะส่วนงานที่จะบันทึก
+                  <details className="group rounded-lg border border-slate-200 bg-slate-50/60">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm">
+                      <span>
+                        <span className="text-slate-500">การติดตาม: </span>
+                        <span className="font-medium">{d.followUp ? FOLLOW_UP_LABEL[d.followUp.status] : "ยังไม่บันทึก"}</span>
+                        {d.followUp?.dueAt && <span className="text-slate-500"> · นัดส่ง {formatThaiDate(d.followUp.dueAt)}</span>}
+                        {d.followUp?.note && <span className="block truncate text-xs text-slate-500">{d.followUp.note}</span>}
+                      </span>
+                      <span className="shrink-0 font-medium text-brand-ink group-open:hidden">บันทึกการติดตาม ▾</span>
+                      <span className="hidden shrink-0 text-slate-500 group-open:inline">ปิด ▴</span>
+                    </summary>
+                    <div className="border-t border-slate-200 bg-surface px-4 py-3">
+                      <FollowUpForm
+                        fiscalYearId={year.id}
+                        departmentId={d.id}
+                        departmentCode={d.code}
+                        quarter={quarter}
+                        status={d.followUp?.status ?? "PENDING"}
+                        dueDate={d.followUp?.dueAt ? utcToBangkokDateInput(d.followUp.dueAt) : ""}
+                        note={d.followUp?.note ?? ""}
+                        statuses={FOLLOW_UP_STATUSES.map((s) => ({ value: s, label: FOLLOW_UP_LABEL[s] }))}
+                      />
+                    </div>
+                  </details>
                 ) : d.followUp ? (
                   <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm">
                     <p className="font-medium">{FOLLOW_UP_LABEL[d.followUp.status]}</p>
