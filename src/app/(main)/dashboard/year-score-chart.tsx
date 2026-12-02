@@ -38,11 +38,15 @@ export function YearScoreChart({
   rows,
   myCode,
   hrefFor = () => null,
+  title = "ผลการประเมินคะแนนแต่ละส่วนงาน (เทียบปี)",
+  axisLabel = "คะแนนเทียบปี",
 }: {
   rows: DepartmentScoreRow[];
   myCode: string | null;
   /** ลิงก์ของชื่อส่วนงาน (หน้ารายงานผลการดำเนินงาน) - null = ไม่มีในระบบ กดไม่ได้ */
   hrefFor?: (code: string) => string | null;
+  title?: string;
+  axisLabel?: string;
 }) {
   const scored = rows
     .filter((d): d is DepartmentScoreRow & { yearScore: number } => d.yearScore !== null)
@@ -53,7 +57,7 @@ export function YearScoreChart({
     <figure>
       {/* !text-white: กฎสีหัวข้อ h3 ใน globals.css อยู่นอก layer จึงชนะคลาสปกติ */}
       <h3 className="mx-auto mb-5 w-fit max-w-full rounded-full bg-gradient-to-r from-[#0b5d4b] via-[#0e7a5f] to-[#0b5d4b] px-8 py-2.5 text-center text-lg font-bold !text-white shadow-sm sm:text-xl">
-        ผลการประเมินคะแนนแต่ละส่วนงาน (เทียบปี)
+        {title}
       </h3>
 
       <div className="overflow-x-auto pb-1">
@@ -112,7 +116,7 @@ export function YearScoreChart({
                       }`}
                       style={{ width: pct(d.yearScore) }}
                       role="img"
-                      aria-label={`ลำดับ ${i + 1} ${d.sourceName} คะแนนเทียบปี ${d.yearScore.toFixed(4)}`}
+                      aria-label={`ลำดับ ${i + 1} ${d.sourceName} ${axisLabel} ${d.yearScore.toFixed(4)}`}
                     />
                     <span
                       className="absolute top-1/2 -translate-y-1/2 pl-1.5 text-sm tabular-nums text-slate-800"
@@ -139,7 +143,7 @@ export function YearScoreChart({
             ))}
           </div>
           <p className="text-center text-sm font-semibold text-brand-ink" style={{ paddingLeft: "13rem", paddingRight: "4.5rem" }}>
-            คะแนนเทียบปี
+            {axisLabel}
           </p>
         </div>
       </div>

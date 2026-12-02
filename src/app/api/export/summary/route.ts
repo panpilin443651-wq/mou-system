@@ -6,7 +6,15 @@ import {
   parseQuarterFilter,
   quarterFilterLabel,
 } from "@/lib/dashboard";
-import { formatThaiDateTime } from "@/lib/datetime";
+import { formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
+import { getViewFiscalYear } from "@/lib/view-year";
+import {
+  FOLLOW_UP_LABEL,
+  REPORT_STATE_META,
+  defaultTrackingQuarter,
+  getTrackingOverview,
+  trackingYear,
+} from "@/lib/tracking";
 
 // ============================================================================
 // ดาวน์โหลดสรุปผลเป็นไฟล์ Excel (ข้อ 7)
@@ -43,6 +51,12 @@ export async function GET(request: Request) {
   // ผู้รับผิดชอบส่วนงานจึงได้ไฟล์ที่มีแต่ข้อมูลของตัวเอง
   const data = await getDashboardData(user, quarter);
 
+  // ตัวเลขชุดเดียวกับหน้าภาพรวมใหม่ (สถานะรายส่วนงาน + คะแนน MOU) - lib/tracking.ts
+  const view = await getViewFiscalYear();
+  const tYear = view ? await trackingYear(view.id) : null;
+  const tQuarter = quarter === "latest" ? (tYear ? defaultTrackingQuarter(tYear.year) : 1) : quarter;
+  const tracking = await getTrackingOverview(user, tYear, tQuarter);
+
   const book = new ExcelJS.Workbook();
   book.creator = "ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน - การยางแห่งประเทศไทย";
   book.created = new Date();
@@ -62,10 +76,17 @@ export async function GET(request: Request) {
     ["ส่งผลแล้ว (ตัวชี้วัด)", data.submittedCount],
     ["ส่งผลแล้ว (%)", data.submittedPct],
     [
-      "คะแนนเฉลี่ยถ่วงน้ำหนัก (เต็ม 5)",
+      "คะแนนเฉลี่ยจากผลที่ส่วนงานกรอกเอง (ไม่ใช่คะแนน MOU ทางการ)",
       data.averageWeightedScore === null ? "ยังไม่มีผล" : data.averageWeightedScore,
     ],
     ["ส่วนงานที่ยังไม่ส่งผลเลย", data.notStartedDepartments.join(", ") || "ไม่มี"],
+    [`ส่วนงานที่รายงานผลครบ (ไตรมาส ${tQuarter})`, `${tracking.totals.reported}/${tracking.totals.departments}`],
+    ["ส่วนงานที่อยู่ระหว่างดำเนินการ", tracking.totals.inProgress],
+    ["ส่วนงานที่ยังไม่รายงาน / เกินกำหนด", `${tracking.totals.notReported + tracking.totals.notDue} / ${tracking.totals.overdue}`],
+    ["ร้อยละความสำเร็จการรายงาน (ส่วนงาน)", tracking.totals.successPct],
+    [`คะแนนเฉลี่ยรวม MOU ณ ไตรมาส ${tracking.scoreQuarter ?? "-"}`, tracking.totals.averageScore ?? "ยังไม่มีคะแนน"],
+    [`ผ่าน / ไม่ผ่านเกณฑ์ (≥ ${tYear?.passScore ?? "-"})`, `${tracking.totals.passed} / ${tracking.totals.failed}`],
+    ["คะแนนเพิ่มขึ้น / ลดลงจากปีก่อน", `${tracking.totals.improved} / ${tracking.totals.declined}`],
     ["วันเวลาที่ออกรายงาน", formatThaiDateTime(new Date())],
     ["ผู้ออกรายงาน", `${user.name} (${user.email})`],
   ];
@@ -81,8 +102,47 @@ export async function GET(request: Request) {
   note.getCell("value").alignment = { wrapText: true, vertical: "top" };
   note.height = 32;
 
+  // ---- แผ่นสถานะและคะแนน MOU (ชุดเดียวกับหน้าภาพรวม) ----
+  const track = book.addWorksheet(`สถานะและคะแนน MOU ไตรมาส${tQuarter}`);
+  track.columns = [
+    { header: "ลำดับคะแนน", key: "rank", width: 10 },
+    { header: "รหัสส่วนงาน", key: "code", width: 14 },
+    { header: "ชื่อส่วนงาน", key: "name", width: 44 },
+    { header: "สายบังคับบัญชา", key: "line", width: 16 },
+    { header: `สถานะการรายงานไตรมาส ${tQuarter}`, key: "state", width: 20 },
+    { header: "ส่งผลแล้ว", key: "submitted", width: 10 },
+    { header: "ตัวชี้วัด", key: "total", width: 10 },
+    { header: "ถูกตีกลับรอแก้", key: "returned", width: 12 },
+    { header: "ปิดรับผล", key: "close", width: 16 },
+    { header: `คะแนนรวม MOU ณ ไตรมาส ${tracking.scoreQuarter ?? "-"}`, key: "score", width: 18 },
+    { header: "ผลการประเมิน", key: "pass", width: 14 },
+    { header: tracking.prevYear ? `คะแนนปี ${tracking.prevYear.year}` : "คะแนนปีก่อน", key: "prev", width: 14 },
+    { header: "ผลต่าง", key: "delta", width: 10 },
+    { header: "การติดตาม", key: "follow", width: 26 },
+  ];
+  styleHeader(track.getRow(1));
+  for (const d of [...tracking.departments].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))) {
+    track.addRow({
+      rank: d.rank ?? "-",
+      code: d.code,
+      name: d.name,
+      line: d.commandLine ?? "",
+      state: REPORT_STATE_META[d.state].label,
+      submitted: d.submittedCount,
+      total: d.indicatorCount,
+      returned: d.returnedCount,
+      close: formatThaiDate(d.closeAt),
+      score: d.score ?? "ยังไม่ประเมิน",
+      pass: d.pass === null ? "ยังไม่ประเมิน" : d.pass ? "ผ่าน" : "ไม่ผ่าน",
+      prev: d.prevScore ?? "-",
+      delta: d.delta ?? "-",
+      follow: d.followUp ? FOLLOW_UP_LABEL[d.followUp.status] : "",
+    });
+  }
+  track.views = [{ state: "frozen", ySplit: 1 }];
+
   // ---- แผ่นที่ 2: เปรียบเทียบส่วนงาน ----
-  const depts = book.addWorksheet("เปรียบเทียบส่วนงาน");
+  const depts = book.addWorksheet("ผลที่ส่วนงานกรอกเอง");
   depts.columns = [
     { header: "ลำดับ", key: "rank", width: 8 },
     { header: "รหัสส่วนงาน", key: "code", width: 14 },
@@ -91,7 +151,7 @@ export async function GET(request: Request) {
     { header: "ส่งผลแล้ว", key: "submitted", width: 12 },
     { header: "ส่งผลแล้ว (%)", key: "pct", width: 14 },
     { header: "น้ำหนักที่มีคะแนนแล้ว (%)", key: "scoredWeight", width: 24 },
-    { header: "คะแนนถ่วงน้ำหนัก (เต็ม 5)", key: "score", width: 24 },
+    { header: "คะแนนจากผลที่กรอกเอง (เต็ม 5)", key: "score", width: 28 },
   ];
   styleHeader(depts.getRow(1));
 

@@ -68,6 +68,14 @@ export function canSendForDepartment(actor: Actor, departmentId: string): boolea
   return actor.role === "DEPT_HEAD" && actor.departmentId === departmentId;
 }
 
+/**
+ * บันทึกสถานะการติดตามงาน วันนัดส่ง และส่งแจ้งเตือนติดตามถึงส่วนงาน - เฉพาะส่วนกลาง
+ * ผู้บริหารเห็นรายการติดตามได้ แต่แก้ไม่ได้ ผู้ใช้ของส่วนงานเห็นเฉพาะของส่วนงานตัวเอง
+ */
+export function canManageFollowUp(actor: Actor): boolean {
+  return actor.role === "ADMIN";
+}
+
 /** ตีกลับแผน/ผลที่ส่งมาแล้วให้ส่วนงานแก้ - เฉพาะส่วนกลาง */
 export function canReturnSubmission(actor: Actor): boolean {
   return actor.role === "ADMIN";

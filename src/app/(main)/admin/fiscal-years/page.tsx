@@ -6,6 +6,7 @@ import { formatThaiDate } from "@/lib/datetime";
 import { FiscalYearForm } from "./fiscal-year-form";
 import { CopyIndicatorsForm } from "./copy-form";
 import { ActivateButton } from "./activate-button";
+import { EvaluationSettingsForm } from "./evaluation-settings-form";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ปีบัญชี | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -87,6 +88,24 @@ export default async function FiscalYearsPage() {
           </tbody>
         </table>
       </div>
+
+      <section className="rounded-xl border border-slate-200 bg-surface shadow-sm">
+        <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+          <h2 className="font-semibold">เกณฑ์การประเมินรายปีบัญชี</h2>
+          <p className="mt-0.5 text-sm text-slate-600">
+            เกณฑ์ผ่าน = คะแนนรวม MOU (เต็ม 5) ตั้งแต่ค่านี้ขึ้นไปถือว่าผ่าน · ใช้กับหน้าภาพรวม ติดตามรายส่วนงาน และคะแนน MOU ของปีนั้น ·
+            วันเตือน = เริ่มเตือน &quot;ใกล้ถึงกำหนดส่งรายงาน&quot; เมื่อเหลือเวลาไม่เกินกี่วันก่อนปิดรับผล
+          </p>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {years.map((y) => (
+            <div key={y.id} className="flex flex-wrap items-center gap-4 px-5 py-3 sm:px-6">
+              <span className="w-24 font-medium tabular-nums">ปี {y.year}</span>
+              <EvaluationSettingsForm fiscalYearId={y.id} passScore={y.passScore} dueSoonDays={y.dueSoonDays} />
+            </div>
+          ))}
+        </div>
+      </section>
 
       <FiscalYearForm suggestedYear={suggestedYear} />
 

@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
-import { ROLE_LABEL, homePath, indicatorsMenuLabel, visibleMenus } from "@/lib/permissions";
+import {
+  ROLE_LABEL,
+  homePath,
+  indicatorsMenuLabel,
+  isDepartmentRole,
+  visibleMenus,
+} from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { logoutAction } from "@/actions/auth";
 import { Logo } from "@/components/logo";
@@ -37,6 +43,14 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
   const links = [
     { href: "/dashboard", label: "ภาพรวม", show: menus.dashboard },
+    // ติดตามผล (2 ธ.ค. 2569) - ผู้ใช้ของส่วนงานเห็นเฉพาะส่วนงานตัวเองในทุกหน้า
+    {
+      href: "/departments",
+      label: isDepartmentRole(user.role) ? "ผลการดำเนินงานของส่วนงาน" : "ติดตามผลรายส่วนงาน",
+      show: true,
+    },
+    { href: "/scores", label: "ติดตามคะแนน MOU", show: true },
+    { href: "/follow-up", label: "แจ้งเตือนและติดตามงาน", show: true },
     { href: "/indicators", label: indicatorsMenuLabel(user), show: menus.indicators },
     // แผน (ขั้นตอนที่ 1) กับรายงานผล (ขั้นตอนที่ 2) แยกเป็นคนละเมนู
     { href: "/plans", label: "แผนการดำเนินงาน", show: menus.plans },
