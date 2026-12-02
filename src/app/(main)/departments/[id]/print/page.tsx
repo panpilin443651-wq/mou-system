@@ -12,6 +12,7 @@ import {
   trackingYear,
 } from "@/lib/tracking";
 import { REPORT_STATUS_LABEL, getDepartmentDetail } from "@/lib/department-detail";
+import { deductionLabel } from "@/lib/mou-scores";
 import { Logo } from "@/components/logo";
 import { PrintButton } from "../../../reports/[indicatorId]/[quarter]/print/print-button";
 
@@ -75,9 +76,9 @@ export default async function PrintDepartmentPage({
               </td>
             </tr>
             <tr>
-              <td className={`${TD} font-semibold`}>คะแนนรวม MOU{overview.scoreQuarter ? ` ณ ไตรมาส ${overview.scoreQuarter}` : ""}</td>
+              <td className={`${TD} font-semibold`}>คะแนนผลการดำเนินงาน{overview.scoreQuarter ? ` ณ ไตรมาส ${overview.scoreQuarter}` : ""}</td>
               <td className={TD}>
-                {formatScore(row.score, 4)} จาก 5 · ลำดับที่ {row.rank ?? "–"} ·{" "}
+                {formatScore(row.score, 4)} จาก 5{row.deduction > 0 ? ` (ก่อนหัก ${formatScore(row.grossScore, 4)} หัก ${row.deduction.toFixed(4)})` : ""} · ลำดับที่ {row.rank ?? "–"} ·{" "}
                 {row.pass === null ? "ยังไม่ประเมิน" : row.pass ? "ผ่านเกณฑ์" : "ไม่ผ่านเกณฑ์"} (เกณฑ์ ≥ {year.passScore.toFixed(3)})
               </td>
             </tr>
@@ -121,16 +122,28 @@ export default async function PrintDepartmentPage({
               </tr>
             ))}
             <tr className="font-semibold">
-              <td className={TD} colSpan={2}>รวม</td>
+              <td className={TD} colSpan={2}>{row.deduction > 0 ? "รวม (ก่อนหักคะแนน)" : "รวม"}</td>
               <td className={`${TD} text-right`}>{Math.round(indicators.reduce((s, i) => s + i.weight, 0) * 100) / 100}</td>
               <td className={TD} colSpan={5} />
-              <td className={`${TD} text-right`}>{formatScore(row.score, 4)}</td>
+              <td className={`${TD} text-right`}>{formatScore(row.grossScore, 4)}</td>
             </tr>
+            {row.deductionItems.map((d) => (
+              <tr key={d.id}>
+                <td className={TD} colSpan={8}>{deductionLabel(d.category)}{d.note ? ` (${d.note})` : ""}</td>
+                <td className={`${TD} text-right`}>−{d.points.toFixed(4)}</td>
+              </tr>
+            ))}
+            {row.deduction > 0 && (
+              <tr className="font-semibold">
+                <td className={TD} colSpan={8}>คะแนนผลการดำเนินงาน (หลังหักคะแนน)</td>
+                <td className={`${TD} text-right`}>{formatScore(row.score, 4)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 
         <p className="text-xs">
-          คะแนนรวม = ผลรวม (คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100) จากคะแนน MOU ที่ส่วนกลางประเมิน · พิมพ์โดย {user.name} เมื่อ{" "}
+          คะแนนผลการดำเนินงาน = ผลรวม (คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100) จากคะแนน MOU ที่ส่วนกลางประเมิน − หักคะแนน · พิมพ์โดย {user.name} เมื่อ{" "}
           {formatThaiDateTime(new Date())}
         </p>
       </article>

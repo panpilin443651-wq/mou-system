@@ -1,63 +1,64 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { ROLE_LABEL, canViewDashboard, homePath } from "@/lib/permissions";
+import { canViewDashboard, homePath } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { getViewFiscalYear } from "@/lib/view-year";
+import { deductionLabel } from "@/lib/mou-scores";
+import { formatThaiDateTime } from "@/lib/datetime";
 import {
-  ALERT_KIND_LABEL,
+  FOLLOW_UP_LABEL,
   REPORT_STATE_META,
   defaultTrackingQuarter,
   formatScore,
   getTrackingOverview,
   parseQuarter,
   trackingYear,
-  type DepartmentTracking,
 } from "@/lib/tracking";
-import { formatThaiDate } from "@/lib/datetime";
-import type { DepartmentScoreRow } from "@/lib/department-scores";
-import { DonutChart, LineChart, SERIES_COLORS } from "@/components/charts";
 import {
-  CARD,
-  CARD_BODY,
-  CARD_FOOT,
-  CARD_HEAD,
-  DeltaText,
-  EmptyState,
-  KpiCard,
-  PassBadge,
-  QuarterTabs,
-} from "@/components/tracking-ui";
-import { YearScoreChart } from "./year-score-chart";
+  DonutChart,
+  GaugeChart,
+  LineChart,
+  PieChart,
+  SCORE_BANDS,
+  SERIES_COLORS,
+  Sparkline,
+  scoreBandIndex,
+} from "@/components/charts";
+import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
+import { YearPicker } from "../year-picker";
+import { DashboardTable, type DashboardRow } from "./dashboard-table";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ภาพรวม | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
 
 // ============================================================================
-// หน้าภาพรวมสำหรับผู้บริหารและส่วนกลาง
+// หน้าภาพรวมสำหรับผู้บริหารและส่วนกลาง - จัดวางตามแบบที่ส่วนกลางให้มา (2 ธ.ค. 2569)
 // ============================================================================
-// อ่านจากบนลงล่างตามคำถามที่ผู้บริหารถาม:
-//   1. ส่งรายงานกันครบหรือยัง (การ์ดแถวแรก + โดนัท + รายการที่ต้องติดตาม)
-//   2. ผลงานเป็นอย่างไร (การ์ดแถวสอง + กราฟแท่งรายส่วนงาน)
-//   3. ดีขึ้นหรือแย่ลง (กราฟเส้นแนวโน้ม + เทียบปีก่อน)
-//   4. แต่ละสายบังคับบัญชาเป็นอย่างไร
+//   แถว 1  การ์ด: ส่วนงานทั้งหมด · รายงานผลแล้ว · อยู่ระหว่างดำเนินการ · คะแนนเฉลี่ยรวม
+//   แถว 2  โดนัทสถานะการรายงาน · เกจคะแนนโดยรวม · แนวโน้มคะแนนรายปี
+//   แถว 3  สัดส่วนตามระดับคะแนน · 5 อันดับสูงสุด · สถานะการรายงานรายส่วนงาน
+//   แถว 4  ตารางรายละเอียดรายส่วนงาน (ค้นหา / ดาวน์โหลด / ดูรายละเอียด)
 //
-// ตัวเลขทุกตัวมาจาก lib/tracking.ts ที่คำนวณจากฐานข้อมูลสดทุกครั้ง
-// (เดิมคะแนนอ่านจากไฟล์ department-scores.json ซึ่งมีแค่ปี 2569 และไม่เปลี่ยนตามการแก้คะแนนในระบบ
-//  ส่วนกลางให้ใช้คะแนนรวมจากคะแนน MOU รายตัวชี้วัดแทน 2 ธ.ค. 2569)
+// ปรับจากแบบให้ตรงกับระบบจริง: ใช้โทนสีเขียวเดิมของระบบ · คะแนนเต็ม 5 (ไม่ใช่ 100) ·
+// ระดับคะแนนใช้ 5 ช่วงสีที่ส่วนกลางกำหนดไว้ในกราฟคะแนนเดิม
+//
+// คะแนนทุกจุด = คะแนนผลการดำเนินงานหลังหักคะแนน (ส่วนกลางยืนยัน 2 ธ.ค. 2569)
+// คำนวณจากฐานข้อมูลสดผ่าน lib/tracking.ts ชุดเดียวกับหน้าอื่นและไฟล์ Excel
+// กราฟแท่งรายส่วนงานและคะแนนแยกสายบังคับบัญชา ย้ายไปอยู่ที่หน้า "ติดตามคะแนน MOU"
 // ============================================================================
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
+const PANEL = "rounded-xl border border-slate-200 bg-surface p-5 shadow-sm";
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await requireUser();
   if (!canViewDashboard(user)) redirect(homePath(user));
   const sp = await searchParams;
 
   const view = await getViewFiscalYear();
   const year = view ? await trackingYear(view.id) : null;
+  const years = await db.fiscalYear.findMany({ select: { year: true, isActive: true }, orderBy: { year: "desc" } });
+
   if (!year) {
     return (
       <div className="space-y-6">
@@ -70,293 +71,405 @@ export default async function DashboardPage({
   const quarter = parseQuarter(sp.q, defaultTrackingQuarter(year.year));
   const data = await getTrackingOverview(user, year, quarter);
   const t = data.totals;
+  const sq = data.scoreQuarter;
 
-  const commandLines = await db.commandLine.findMany({
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { name: true },
+  // ---- ตัวเลขการ์ด ----
+  const counted = data.departments.filter((d) => d.state !== "NO_INDICATORS").length;
+  const pct = (n: number) => (counted === 0 ? 0 : Math.round((n / counted) * 10000) / 100);
+  const notReportedAll = t.notReported + t.overdue + t.notDue;
+
+  // คะแนนเฉลี่ยปีก่อน ณ ไตรมาสที่ใช้เทียบ (จากเส้นแนวโน้มชุดเดียวกัน)
+  const prevAvg =
+    data.prevYear?.quarter != null
+      ? (data.trend.find((p) => p.year === data.prevYear!.year && p.quarter === data.prevYear!.quarter)?.average ?? null)
+      : null;
+  const avgDelta = t.averageScore !== null && prevAvg !== null ? Math.round((t.averageScore - prevAvg) * 1000) / 1000 : null;
+
+  // แนวโน้มรายปี: คะแนนเฉลี่ย ณ งวดล่าสุดของแต่ละปี
+  const yearly = [...new Set(data.trend.map((p) => p.year))].map((y) => {
+    const pts = data.trend.filter((p) => p.year === y && p.average !== null);
+    const last = pts.sort((a, b) => b.quarter - a.quarter)[0];
+    return { year: y, quarter: last?.quarter ?? null, value: last?.average ?? null };
   });
 
-  const scoreLabel = data.scoreQuarter ? `ณ ไตรมาส ${data.scoreQuarter}` : "";
-  const counted = t.departments - (data.departments.filter((d) => d.state === "NO_INDICATORS").length);
+  // สัดส่วนตามระดับคะแนน
+  const scored = data.departments.filter((d) => d.score !== null);
+  const bandCounts = SCORE_BANDS.map(() => 0);
+  for (const d of scored) bandCounts[scoreBandIndex(d.score!)]++;
+  const bandSegments = SCORE_BANDS.map((b, i) => ({ label: `${b.label} คะแนน`, value: bandCounts[i], fill: b.fill, dot: b.dot })).reverse();
 
-  // ---- กราฟแท่ง: แปลงเป็นรูปแบบที่กราฟเดิมรับ (กราฟนี้ส่วนกลางออกแบบไว้แล้ว) ----
-  const barRows: DepartmentScoreRow[] = data.departments.map((d) => ({
-    rank: d.rank ?? 0,
-    code: d.code,
-    sourceName: d.code,
-    quarterScores: { "1": d.quarterScores[0], "2": d.quarterScores[1], "3": d.quarterScores[2], "4": d.quarterScores[3] },
-    yearScore: d.score,
-    line: d.commandLine,
-    inSystem: true,
-  }));
+  const top5 = [...scored].sort((a, b) => b.score! - a.score! || a.code.localeCompare(b.code, "th")).slice(0, 5);
 
-  // ---- กราฟเส้น: หนึ่งเส้นต่อหนึ่งปีบัญชี แกนนอนเป็นไตรมาส ----
-  const trendYears = [...new Set(data.trend.map((p) => p.year))].slice(-4);
-  const series = trendYears.map((y, i) => ({
-    label: `ปีบัญชี ${y}`,
-    values: [1, 2, 3, 4].map((q) => data.trend.find((p) => p.year === y && p.quarter === q)?.average ?? null),
-    ...SERIES_COLORS[i % SERIES_COLORS.length],
-  }));
+  // ---- ตาราง ----
+  const tableRows: DashboardRow[] = [...data.departments]
+    .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || a.code.localeCompare(b.code, "th"))
+    .map((d) => ({
+      id: d.id,
+      rank: d.rank,
+      code: d.code,
+      name: d.name,
+      stateLabel: REPORT_STATE_META[d.state].label,
+      stateBadge: REPORT_STATE_META[d.state].badge,
+      submittedPct: d.submittedPct,
+      submittedText: `${d.submittedCount}/${d.indicatorCount}`,
+      score: d.score,
+      delta: d.delta,
+      note: [
+        d.deductionItems.length ? d.deductionItems.map((x) => `${deductionLabel(x.category)} ${x.points}`).join(", ") : null,
+        d.returnedCount ? `ถูกตีกลับรอแก้ ${d.returnedCount}` : null,
+        d.followUp ? `ติดตาม: ${FOLLOW_UP_LABEL[d.followUp.status]}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }));
 
-  const lineGroups = [...commandLines.map((l) => l.name), null].map((name) => {
-    const rows = data.departments
-      .filter((d) => d.commandLine === name)
-      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-    const scored = rows.filter((r) => r.score !== null);
-    return {
-      name: name ?? "ยังไม่ระบุสาย",
-      rows,
-      average: scored.length === 0 ? null : scored.reduce((s, r) => s + r.score!, 0) / scored.length,
-    };
-  }).filter((g) => g.rows.length > 0);
-
-  const quarterHref = (q: number) => `/dashboard?q=${q}`;
+  const urgent = data.alerts.filter((a) => a.severity === "high").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* ---- หัวหน้า ---- */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold sm:text-2xl">ภาพรวมการติดตามผลตามบันทึกข้อตกลง (MOU)</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {user.name} · {ROLE_LABEL[user.role]} · ปีบัญชี {year.year} · สถานะการรายงานไตรมาส {quarter}
-            {data.departments[0] && ` (ปิดรับผล ${formatThaiDate(data.departments[0].closeAt)})`}
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug sm:text-2xl">แดชบอร์ดติดตามการรายงานผลการดำเนินงาน</h1>
+          <p className="mt-0.5 text-base font-semibold leading-snug text-brand-ink sm:text-lg">
+            และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน จำนวน {t.departments} ส่วนงาน
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <QuarterTabs current={quarter} hrefFor={quarterHref} />
-          <a
-            href={`/api/export/summary?q=${quarter}`}
-            className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-surface px-4 text-sm font-medium transition hover:bg-slate-50"
-          >
-            ดาวน์โหลด Excel
-          </a>
+        <div className="rounded-xl border border-slate-200 bg-surface px-3 py-2 shadow-sm">
+          <YearPicker years={years} current={year.year} />
         </div>
       </div>
 
-      {/* ---- แถวที่ 1: สถานะการรายงาน ---- */}
-      <section aria-label="สถานะการรายงานผล">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-          <KpiCard label="ส่วนงานทั้งหมด" value={t.departments.toLocaleString("th-TH")} hint={`${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`} tone="brand" href="/departments" />
-          <KpiCard label="รายงานผลแล้ว" value={t.reported.toLocaleString("th-TH")} hint="กดส่งผลครบทุกตัวชี้วัด" tone="good" href={`/departments?q=${quarter}&status=REPORTED`} />
-          <KpiCard label="อยู่ระหว่างดำเนินการ" value={t.inProgress.toLocaleString("th-TH")} hint="ส่งบางส่วน / บันทึกร่างไว้" tone="warn" href={`/departments?q=${quarter}&status=IN_PROGRESS`} />
-          <KpiCard
-            label="ยังไม่รายงาน"
-            value={(t.notReported + t.overdue + t.notDue).toLocaleString("th-TH")}
-            hint={t.overdue > 0 ? `เกินกำหนดแล้ว ${t.overdue} ส่วนงาน` : t.notDue > 0 ? "ยังไม่ถึงกำหนด" : "ยังไม่มีส่วนงานเกินกำหนด"}
-            tone={t.overdue > 0 ? "bad" : "default"}
-            href={`/departments?q=${quarter}&status=${t.overdue > 0 ? "OVERDUE" : "NOT_REPORTED"}`}
-          />
-          <KpiCard
-            label="ร้อยละความสำเร็จการรายงาน"
-            value={`${t.successPct.toLocaleString("th-TH")}%`}
-            hint={`ส่งแล้ว ${t.submittedIndicators.toLocaleString("th-TH")}/${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`}
-            tone={t.successPct >= 100 ? "good" : t.successPct >= 50 ? "warn" : "bad"}
-          />
-        </dl>
-      </section>
-
-      {/* ---- แถวที่ 2: คะแนน MOU ---- */}
-      <section aria-label="คะแนน MOU">
-        <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <KpiCard
-            label={`คะแนนเฉลี่ยรวม MOU ${scoreLabel}`}
-            value={formatScore(t.averageScore)}
-            hint={data.scoreQuarter ? `เต็ม 5 · เฉลี่ย ${t.departments - t.notEvaluated} ส่วนงานที่มีคะแนน` : `ปีบัญชี ${year.year} ยังไม่มีคะแนน MOU`}
-            tone="brand"
-            href="/scores"
-          />
-          <KpiCard label={`ผ่านเกณฑ์ (≥ ${year.passScore.toFixed(3)})`} value={t.passed.toLocaleString("th-TH")} hint={t.notEvaluated > 0 ? `ยังไม่ประเมิน ${t.notEvaluated} ส่วนงาน` : "ส่วนงาน"} tone="good" href="/scores?filter=pass" />
-          <KpiCard label="ไม่ผ่านเกณฑ์" value={t.failed.toLocaleString("th-TH")} hint="ส่วนงาน" tone={t.failed > 0 ? "bad" : "default"} href="/scores?filter=fail" />
-          <KpiCard
-            label={data.prevYear ? `เทียบปีบัญชี ${data.prevYear.year}` : "เทียบปีก่อน"}
-            value={t.comparable === 0 ? "–" : `▲${t.improved} ▼${t.declined}`}
-            hint={
-              t.comparable === 0
-                ? data.prevYear
-                  ? "ยังไม่มีคะแนนพอเทียบได้ทั้งสองปี"
-                  : "ไม่มีข้อมูลปีก่อน"
-                : `คะแนนเพิ่มขึ้น ${t.improved} · ลดลง ${t.declined}${t.unchanged ? ` · เท่าเดิม ${t.unchanged}` : ""} ส่วนงาน`
-            }
-            tone={t.comparable === 0 ? "default" : t.improved >= t.declined ? "good" : "warn"}
-          />
-        </dl>
-        {!data.scoreQuarter && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            ปีบัญชี {year.year} ยังไม่มีคะแนน MOU ที่ส่วนกลางประเมิน คะแนนจะแสดงเมื่อกรอกคะแนนรายตัวชี้วัดแล้ว
-            {data.prevYear && ` · ดูคะแนนปี ${data.prevYear.year} ได้จากแถบ "ปีบัญชีที่แสดง" ด้านบน`}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+          <span>สถานะการรายงาน:</span>
+          <QuarterTabs current={quarter} hrefFor={(q) => `/dashboard?q=${q}`} />
+        </div>
+        {data.alerts.length > 0 && (
+          <Link
+            href={`/follow-up?q=${quarter}`}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium ring-1 transition ${
+              urgent ? "bg-red-50 text-red-800 ring-red-200 hover:bg-red-100" : "bg-amber-50 text-amber-900 ring-amber-200 hover:bg-amber-100"
+            }`}
+          >
+            ⚠ เรื่องที่ต้องติดตาม {data.alerts.length} เรื่อง{urgent ? ` (เร่งด่วน ${urgent})` : ""} →
+          </Link>
         )}
-      </section>
+      </div>
 
-      {/* ---- สถานะ (โดนัท) + สิ่งที่ต้องติดตาม ---- */}
-      <div className="grid gap-6 lg:grid-cols-5">
-        <section className={`${CARD} min-w-0 lg:col-span-2`}>
-          <div className={CARD_HEAD}>
-            <h2 className="font-semibold">สถานะการรายงานผลไตรมาส {quarter}</h2>
-            <p className="mt-0.5 text-sm text-slate-600">นับเป็นส่วนงาน · &quot;รายงานแล้ว&quot; = หัวหน้าส่วนงานกดส่งผลครบทุกตัวชี้วัด</p>
+      {/* ---- แถว 1: การ์ด ---- */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon="doc" tone="blue" label="จำนวนส่วนงานทั้งหมด" value={t.departments} unit="ส่วนงาน" hint={`${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`} href="/departments" />
+        <StatCard
+          icon="check"
+          tone="green"
+          label="รายงานผลแล้ว"
+          value={t.reported}
+          unit="ส่วนงาน"
+          pill={`${pct(t.reported).toFixed(2)}%`}
+          bar={pct(t.reported)}
+          href={`/departments?q=${quarter}&status=REPORTED`}
+        />
+        <StatCard
+          icon="clock"
+          tone="orange"
+          label="อยู่ระหว่างดำเนินการ"
+          value={t.inProgress}
+          unit="ส่วนงาน"
+          pill={`${pct(t.inProgress).toFixed(2)}%`}
+          bar={pct(t.inProgress)}
+          href={`/departments?q=${quarter}&status=IN_PROGRESS`}
+        />
+        <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <Icon name="star" tone="purple" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">คะแนนเฉลี่ยรวม</p>
+              <div className="mt-1 flex items-end justify-between gap-2">
+                <p className="flex items-baseline gap-1.5">
+                  <span className="text-3xl font-bold tabular-nums">{formatScore(t.averageScore)}</span>
+                  <span className="text-sm text-slate-600">คะแนน</span>
+                </p>
+                <Sparkline
+                  values={data.trend.map((p) => p.average).filter((v): v is number => v !== null)}
+                  ariaLabel="แนวโน้มคะแนนเฉลี่ยรายไตรมาส"
+                />
+              </div>
+              <p className="mt-0.5 text-xs">
+                {avgDelta !== null ? (
+                  <span className={avgDelta >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-red-700"}>
+                    {avgDelta >= 0 ? "▲ +" : "▼ −"}
+                    {Math.abs(avgDelta).toFixed(3)} <span className="font-normal text-slate-500">จากปีก่อน</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-500">{sq ? `เต็ม 5 · หลังหักคะแนน ณ ไตรมาส ${sq}` : `ปี ${year.year} ยังไม่มีคะแนน`}</span>
+                )}
+              </p>
+            </div>
           </div>
-          <div className={CARD_BODY}>
+        </div>
+      </div>
+
+      {/* ---- แถว 2 ---- */}
+      <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <section className={PANEL}>
+          <PanelTitle icon="bars">ภาพรวมการรายงานผล ไตรมาส {quarter}</PanelTitle>
+          <div className="mt-4">
             <DonutChart
               ariaLabel={`สถานะการรายงานผลไตรมาส ${quarter}`}
-              centerValue={`${t.reported}/${counted}`}
+              centerValue={`${pct(t.reported).toFixed(2)}%`}
               centerLabel="รายงานแล้ว"
-              segments={(["REPORTED", "IN_PROGRESS", "NOT_REPORTED", "OVERDUE", "NOT_DUE"] as const)
-                .map((s) => ({
-                  label: REPORT_STATE_META[s].label,
-                  value: data.departments.filter((d) => d.state === s).length,
-                  fill: REPORT_STATE_META[s].fill,
-                  dot: REPORT_STATE_META[s].dot,
-                }))
-                .filter((s) => s.value > 0 || s.label !== REPORT_STATE_META.NOT_DUE.label)}
+              segments={[
+                { label: `รายงานแล้ว`, value: t.reported, fill: REPORT_STATE_META.REPORTED.fill, dot: REPORT_STATE_META.REPORTED.dot },
+                { label: `อยู่ระหว่างดำเนินการ`, value: t.inProgress, fill: REPORT_STATE_META.IN_PROGRESS.fill, dot: REPORT_STATE_META.IN_PROGRESS.dot },
+                { label: `ยังไม่รายงาน`, value: t.notReported + t.notDue, fill: REPORT_STATE_META.NOT_REPORTED.fill, dot: REPORT_STATE_META.NOT_REPORTED.dot },
+                { label: `เกินกำหนด`, value: t.overdue, fill: REPORT_STATE_META.OVERDUE.fill, dot: REPORT_STATE_META.OVERDUE.dot },
+              ]}
             />
           </div>
         </section>
 
-        <section className={`${CARD} min-w-0 lg:col-span-3`}>
-          <div className={`${CARD_HEAD} flex items-baseline justify-between gap-3`}>
-            <div>
-              <h2 className="font-semibold">เรื่องที่ต้องติดตาม</h2>
-              <p className="mt-0.5 text-sm text-slate-600">คำนวณจากข้อมูลจริง ณ ตอนเปิดหน้า · เรียงจากเร่งด่วนที่สุด</p>
-            </div>
-            <Link href={`/follow-up?q=${quarter}`} className="shrink-0 text-sm font-medium text-brand-ink hover:underline">
-              ดูทั้งหมด ({data.alerts.length}) →
-            </Link>
+        <section className={PANEL}>
+          <PanelTitle icon="trophy">ผลคะแนนโดยรวม</PanelTitle>
+          <div className="mt-3">
+            <GaugeChart
+              value={t.averageScore}
+              max={5}
+              threshold={year.passScore}
+              valueLabel={formatScore(t.averageScore)}
+              unitLabel={sq ? `คะแนน (เต็ม 5) ณ ไตรมาส ${sq}` : "ยังไม่มีคะแนน"}
+              ariaLabel={`คะแนนเฉลี่ยรวม ${formatScore(t.averageScore)} จาก 5`}
+            />
           </div>
-          {data.alerts.length === 0 ? (
-            <p className={`${CARD_BODY} text-sm text-slate-600`}>ไม่มีเรื่องที่ต้องติดตามในไตรมาสนี้</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {data.alerts.slice(0, 7).map((a, i) => (
-                <li key={i}>
-                  <Link href={a.href} className="flex items-start gap-3 px-5 py-3 transition hover:bg-slate-50 sm:px-6">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
-                        a.severity === "high" ? "bg-red-600" : a.severity === "medium" ? "bg-amber-500" : "bg-sky-500"
-                      }`}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{a.title}</span>
-                      <span className="block text-xs text-slate-500">
-                        {ALERT_KIND_LABEL[a.kind]} · {a.detail}
-                        {a.dueAt && ` · กำหนด ${formatThaiDate(a.dueAt)}`}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="mt-2 flex flex-wrap justify-center gap-2 text-sm">
+            {avgDelta !== null && (
+              <span className={`rounded-full px-3 py-1 font-medium ${avgDelta >= 0 ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
+                {avgDelta >= 0 ? "▲ +" : "▼ −"}
+                {Math.abs(avgDelta).toFixed(3)} จากปีก่อนหน้า
+              </span>
+            )}
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">ผ่านเกณฑ์ {t.passed}</span>
+            <span className="rounded-full bg-red-50 px-3 py-1 text-red-800">ไม่ผ่าน {t.failed}</span>
+          </div>
+          <p className="mt-2 text-center text-xs text-slate-500">
+            เกณฑ์ผ่าน ≥ {year.passScore.toFixed(3)} (ขีดแดง)
+            {t.comparable > 0 && ` · เทียบปีก่อน ดีขึ้น ${t.improved} · ลดลง ${t.declined} ส่วนงาน`}
+            {t.notEvaluated > 0 && ` · ยังไม่ประเมิน ${t.notEvaluated}`}
+          </p>
+        </section>
+
+        <section className={PANEL}>
+          <PanelTitle icon="trend">แนวโน้มผลคะแนนรายปี</PanelTitle>
+          <div className="mt-2">
+            {yearly.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน MOU ในระบบ</p>
+            ) : (
+              <>
+                <LineChart
+                  ariaLabel="คะแนนเฉลี่ยรวมหลังหักคะแนน แยกตามปีบัญชี"
+                  xLabels={yearly.map((y) => String(y.year))}
+                  series={[{ label: "คะแนนเฉลี่ย", values: yearly.map((y) => y.value), ...SERIES_COLORS[0] }]}
+                  compact
+                  threshold={{ value: year.passScore, label: `เกณฑ์ผ่าน ${year.passScore.toFixed(2)}` }}
+                />
+                <p className="mt-1 text-center text-xs text-slate-500">
+                  คะแนนเฉลี่ย ณ งวดล่าสุดของแต่ละปี
+                  {yearly.length === 1 && " · มีคะแนนในระบบปีเดียว ปีต่อไปจะต่อเส้นให้เมื่อมีการประเมิน"}
+                </p>
+              </>
+            )}
+          </div>
         </section>
       </div>
 
-      {/* ---- คะแนนรายส่วนงาน ---- */}
-      {data.scoreQuarter ? (
-        <section className={CARD}>
-          <div className={`${CARD_BODY} pt-6`}>
-            <YearScoreChart
-              rows={barRows}
-              myCode={null}
-              hrefFor={(code) => {
-                const d = data.departments.find((x) => x.code === code);
-                return d ? `/departments/${d.id}` : null;
-              }}
-              title={`คะแนนรวม MOU แต่ละส่วนงาน ${scoreLabel}`}
-              axisLabel={`คะแนนรวม MOU ${scoreLabel}`}
-            />
-          </div>
-          <p className={CARD_FOOT}>
-            ปีบัญชี {year.year} · คะแนนรวม = ผลรวม (คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100) จากคะแนน MOU ที่ส่วนกลางประเมิน ·
-            เกณฑ์ผ่าน ≥ {year.passScore.toFixed(3)} · คะแนนเต็ม 5 · กดชื่อส่วนงานเพื่อดูรายละเอียด
+      {/* ---- แถว 3 ---- */}
+      <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <section className={PANEL}>
+          <PanelTitle icon="pie">สัดส่วนผลคะแนนตามระดับคะแนน</PanelTitle>
+          {scored.length === 0 ? (
+            <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน</p>
+          ) : (
+            <div className="mt-4 @container">
+            <div className="flex flex-col items-center gap-4 @sm:flex-row">
+              <PieChart segments={bandSegments} ariaLabel="จำนวนส่วนงานแยกตามช่วงคะแนน" />
+              <ul className="w-full space-y-1.5 text-sm">
+                {bandSegments.map((b) => (
+                  <li key={b.label} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <span className={`h-3 w-3 shrink-0 rounded-full ${b.dot}`} aria-hidden />
+                      {b.label}
+                    </span>
+                    <span className="whitespace-nowrap font-semibold tabular-nums">{b.value} <span className="font-normal text-slate-500">ส่วนงาน</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            </div>
+          )}
+        </section>
+
+        <section className={PANEL}>
+          <PanelTitle icon="star">อันดับผลคะแนนสูงสุด 5 อันดับ</PanelTitle>
+          {top5.length === 0 ? (
+            <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน</p>
+          ) : (
+            <table className="mt-3 w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-600">
+                  <th className="py-2 text-center font-medium">อันดับ</th>
+                  <th className="py-2 text-left font-medium">ส่วนงาน / หน่วยงาน</th>
+                  <th className="py-2 text-right font-medium">คะแนน</th>
+                </tr>
+              </thead>
+              <tbody>
+                {top5.map((d) => (
+                  <tr key={d.id} className="border-b border-slate-100 last:border-0">
+                    <td className="py-2 text-center text-lg leading-none">
+                      {d.rank === 1 ? "🥇" : d.rank === 2 ? "🥈" : d.rank === 3 ? "🥉" : <span className="text-sm tabular-nums text-slate-600">{d.rank}</span>}
+                    </td>
+                    <td className="py-2">
+                      <Link href={`/departments/${d.id}`} className="hover:underline" title={d.code}>
+                        {d.name}
+                      </Link>
+                    </td>
+                    <td className={`py-2 text-right font-semibold tabular-nums ${d.rank === 1 ? "text-emerald-700" : ""}`}>{formatScore(d.score)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section className={PANEL}>
+          <PanelTitle icon="list">สถานะการรายงานผลรายส่วนงาน</PanelTitle>
+          <ul className="mt-5 space-y-5 text-sm">
+            {[
+              { label: "รายงานแล้ว", n: t.reported, bar: "bg-emerald-600" },
+              { label: "อยู่ระหว่างดำเนินการ", n: t.inProgress, bar: "bg-amber-500" },
+              { label: "ยังไม่รายงาน", n: notReportedAll, bar: "bg-slate-400", extra: t.overdue ? `เกินกำหนด ${t.overdue}` : null },
+            ].map((s) => (
+              <li key={s.label} className="space-y-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-medium">
+                    {s.label}
+                    {s.extra && <span className="ml-1.5 text-xs font-normal text-red-700">({s.extra})</span>}
+                  </span>
+                  <span className="whitespace-nowrap text-slate-700">
+                    <span className="font-semibold tabular-nums">{s.n}</span> ส่วนงาน ({pct(s.n).toFixed(2)}%)
+                  </span>
+                </div>
+                <span className="block h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <span className={`block h-full rounded-full ${s.bar}`} style={{ width: `${pct(s.n)}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 text-xs text-slate-500">
+            &quot;รายงานแล้ว&quot; = หัวหน้าส่วนงานกดส่งผลครบทุกตัวชี้วัดของไตรมาส {quarter}
           </p>
         </section>
-      ) : null}
+      </div>
 
-      {/* ---- แนวโน้ม ---- */}
-      <section className={CARD}>
-        <div className={CARD_HEAD}>
-          <h2 className="font-semibold">แนวโน้มคะแนนเฉลี่ยรวม MOU ย้อนหลังตามปีบัญชี</h2>
-          <p className="mt-0.5 text-sm text-slate-600">คะแนนเฉลี่ยของทุกส่วนงานที่มีคะแนน แยกรายไตรมาส · เส้นประสีแดง = เกณฑ์ผ่านของปี {year.year}</p>
-        </div>
-        <div className={CARD_BODY}>
-          {series.length === 0 ? (
-            <EmptyState title="ยังไม่มีคะแนน MOU ในระบบ" />
-          ) : (
-            <>
-              <LineChart
-                ariaLabel="แนวโน้มคะแนนเฉลี่ยรวม MOU รายไตรมาส แยกตามปีบัญชี"
-                xLabels={["ไตรมาส 1", "ไตรมาส 2", "ไตรมาส 3", "ไตรมาส 4"]}
-                series={series}
-                threshold={{ value: year.passScore, label: `เกณฑ์ผ่าน ${year.passScore.toFixed(2)}` }}
-              />
-              {series.length === 1 && (
-                <p className="mt-2 text-center text-xs text-slate-500">
-                  มีคะแนนในระบบเพียงปีบัญชีเดียว เส้นของปีถัดไปจะปรากฏเมื่อมีการประเมินคะแนน
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      </section>
+      {/* ---- แถว 4 ---- */}
+      <DashboardTable rows={tableRows} quarter={quarter} exportHref={`/api/export/summary?q=${quarter}`} />
 
-      {/* ---- แยกตามสายบังคับบัญชา ---- */}
-      {data.scoreQuarter && (
-        <section className={CARD}>
-          <div className={CARD_HEAD}>
-            <h2 className="font-semibold">คะแนนแยกตามสายบังคับบัญชา</h2>
-            <p className="mt-0.5 text-sm text-slate-600">คะแนนรวม MOU {scoreLabel} · แต่ละสายเรียงจากคะแนนมากไปน้อย · สายตั้งค่าได้ที่ ตั้งค่าระบบ &gt; สายบังคับบัญชา</p>
-          </div>
-          <div className={`${CARD_BODY} grid gap-6 lg:grid-cols-2`}>
-            {lineGroups.map((g) => (
-              <div key={g.name} className="min-w-0">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold text-brand-ink">
-                    {g.name} <span className="text-sm font-normal text-slate-500">{g.rows.length} ส่วนงาน</span>
-                  </h3>
-                  <p className="text-sm text-slate-600">
-                    เฉลี่ย <span className="font-semibold tabular-nums text-brand-ink">{formatScore(g.average)}</span>
-                  </p>
-                </div>
-                <LineTable rows={g.rows} />
-              </div>
-            ))}
-          </div>
-          <p className={CARD_FOOT}>&quot;ลำดับ&quot; คือลำดับเทียบกับทุกส่วนงาน ไม่ใช่ลำดับภายในสาย</p>
-        </section>
-      )}
+      <p className="rounded-lg bg-surface/95 px-4 py-3 text-xs text-slate-600 shadow-sm">
+        ปีบัญชี {year.year} · คะแนนที่ได้ = คะแนนผลการดำเนินงานหลังหักคะแนน (ผลรวม คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100 แล้วหักตามที่ส่วนกลางกำหนด) คะแนนเต็ม 5
+        {sq ? ` ณ ไตรมาส ${sq}` : ""} · เปรียบเทียบกับปีก่อน ณ ไตรมาสเดียวกัน · ข้อมูล ณ {formatThaiDateTime(new Date())} · กราฟแท่งรายส่วนงานและคะแนนแยกสายบังคับบัญชาอยู่ที่{" "}
+        <Link href="/scores" className="text-brand-ink underline">ติดตามคะแนน MOU</Link>
+      </p>
     </div>
   );
 }
 
-function LineTable({ rows }: { rows: DepartmentTracking[] }) {
+// ---------------------------------------------------------------------------
+// ชิ้นส่วนของหน้านี้
+// ---------------------------------------------------------------------------
+
+const ICON_PATH = {
+  doc: "M9 12h6m-6 4h6M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z",
+  check: "m5 13 4 4L19 7",
+  clock: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  star: "M11.48 3.5a.56.56 0 0 1 1.04 0l2.12 5.11a.56.56 0 0 0 .48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 0 0-.18.56l1.28 5.39a.56.56 0 0 1-.84.61l-4.72-2.89a.56.56 0 0 0-.59 0l-4.72 2.89a.56.56 0 0 1-.84-.61l1.28-5.39a.56.56 0 0 0-.18-.56l-4.2-3.6a.56.56 0 0 1 .32-.99l5.52-.44a.56.56 0 0 0 .48-.35L11.48 3.5Z",
+  bars: "M4 20V10m6 10V4m6 16v-7m4 7H2",
+  trophy: "M8 21h8m-4-4v4m-5-17h10v5a5 5 0 0 1-10 0V4Zm10 2h3a3 3 0 0 1-3 3M7 6H4a3 3 0 0 0 3 3",
+  trend: "M3 17l6-6 4 4 8-8m0 0h-5m5 0v5",
+  pie: "M11 3.05A9 9 0 1 0 20.95 13H11V3.05ZM14 3.5V10h6.5A7.5 7.5 0 0 0 14 3.5Z",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+} as const;
+
+const TONE = {
+  blue: "bg-sky-50 text-sky-600",
+  green: "bg-emerald-50 text-emerald-600",
+  orange: "bg-amber-50 text-amber-600",
+  purple: "bg-violet-50 text-violet-600",
+} as const;
+
+function Icon({ name, tone }: { name: keyof typeof ICON_PATH; tone: keyof typeof TONE }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[26rem] border-collapse text-sm">
-        <thead>
-          <tr className="bg-brand-700 text-white">
-            <th className="px-3 py-2 text-center font-semibold">ลำดับ</th>
-            <th className="px-3 py-2 text-left font-semibold">ส่วนงาน</th>
-            <th className="px-3 py-2 text-right font-semibold">คะแนน</th>
-            <th className="px-3 py-2 text-right font-semibold">เทียบปีก่อน</th>
-            <th className="px-3 py-2 text-center font-semibold">ผล</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((d, i) => (
-            <tr key={d.id} className={`border-b border-slate-200 ${i % 2 ? "bg-slate-50" : ""}`}>
-              <td className="px-3 py-2 text-center tabular-nums text-slate-500">{d.rank ?? "–"}</td>
-              <td className="px-3 py-2">
-                <Link href={`/departments/${d.id}`} className="font-medium text-brand-ink hover:underline" title={d.name}>
-                  {d.code}
-                </Link>
-              </td>
-              <td className="px-3 py-2 text-right tabular-nums">{formatScore(d.score)}</td>
-              <td className="px-3 py-2 text-right"><DeltaText delta={d.delta} /></td>
-              <td className="px-3 py-2 text-center"><PassBadge pass={d.pass} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${TONE[tone]}`} aria-hidden>
+      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d={ICON_PATH[name]} />
+      </svg>
+    </span>
+  );
+}
+
+function PanelTitle({ icon, children }: { icon: keyof typeof ICON_PATH; children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-2 text-base font-bold">
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-brand-700" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" d={ICON_PATH[icon]} />
+      </svg>
+      {children}
+    </h2>
+  );
+}
+
+function StatCard({
+  icon,
+  tone,
+  label,
+  value,
+  unit,
+  hint,
+  pill,
+  bar,
+  href,
+}: {
+  icon: keyof typeof ICON_PATH;
+  tone: keyof typeof TONE;
+  label: string;
+  value: number;
+  unit: string;
+  hint?: string;
+  pill?: string;
+  bar?: number;
+  href: string;
+}) {
+  const barColor = tone === "green" ? "bg-emerald-600" : tone === "orange" ? "bg-amber-500" : "bg-sky-600";
+  const pillColor = tone === "green" ? "bg-emerald-50 text-emerald-800" : tone === "orange" ? "bg-amber-50 text-amber-800" : "bg-sky-50 text-sky-800";
+  return (
+    <Link href={href} className="block rounded-xl border border-slate-200 bg-surface p-4 shadow-sm transition hover:border-brand-300 hover:shadow">
+      <div className="flex items-start gap-3">
+        <Icon name={icon} tone={tone} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{label}</p>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-baseline gap-1.5">
+              <span className="text-3xl font-bold tabular-nums">{value.toLocaleString("th-TH")}</span>
+              <span className="text-sm text-slate-600">{unit}</span>
+            </p>
+            {pill && <span className={`rounded-full px-2.5 py-1 text-sm font-semibold tabular-nums ${pillColor}`}>{pill}</span>}
+          </div>
+          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+        </div>
+      </div>
+      {bar !== undefined && (
+        <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          <span className={`block h-full rounded-full ${barColor}`} style={{ width: `${Math.min(100, bar)}%` }} />
+        </span>
+      )}
+    </Link>
   );
 }
