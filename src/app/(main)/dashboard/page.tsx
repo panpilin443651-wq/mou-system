@@ -1,417 +1,362 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { ROLE_LABEL, canViewDashboard, homePath, isDepartmentRole } from "@/lib/permissions";
+import { ROLE_LABEL, canViewDashboard, homePath } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { getDashboardData } from "@/lib/dashboard";
+import { getViewFiscalYear } from "@/lib/view-year";
 import {
-  averageYearScore,
-  departmentScoresFor,
-  groupScoresByLines,
-  yearsWithScores,
-  type DepartmentScoreData,
-  type DepartmentScoreRow,
-  type QuarterKey,
-} from "@/lib/department-scores";
+  ALERT_KIND_LABEL,
+  REPORT_STATE_META,
+  defaultTrackingQuarter,
+  formatScore,
+  getTrackingOverview,
+  parseQuarter,
+  trackingYear,
+  type DepartmentTracking,
+} from "@/lib/tracking";
+import { formatThaiDate } from "@/lib/datetime";
+import type { DepartmentScoreRow } from "@/lib/department-scores";
+import { DonutChart, LineChart, SERIES_COLORS } from "@/components/charts";
+import {
+  CARD,
+  CARD_BODY,
+  CARD_FOOT,
+  CARD_HEAD,
+  DeltaText,
+  EmptyState,
+  KpiCard,
+  PassBadge,
+  QuarterTabs,
+} from "@/components/tracking-ui";
 import { YearScoreChart } from "./year-score-chart";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ภาพรวม | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
 
-export default async function DashboardPage() {
+// ============================================================================
+// หน้าภาพรวมสำหรับผู้บริหารและส่วนกลาง
+// ============================================================================
+// อ่านจากบนลงล่างตามคำถามที่ผู้บริหารถาม:
+//   1. ส่งรายงานกันครบหรือยัง (การ์ดแถวแรก + โดนัท + รายการที่ต้องติดตาม)
+//   2. ผลงานเป็นอย่างไร (การ์ดแถวสอง + กราฟแท่งรายส่วนงาน)
+//   3. ดีขึ้นหรือแย่ลง (กราฟเส้นแนวโน้ม + เทียบปีก่อน)
+//   4. แต่ละสายบังคับบัญชาเป็นอย่างไร
+//
+// ตัวเลขทุกตัวมาจาก lib/tracking.ts ที่คำนวณจากฐานข้อมูลสดทุกครั้ง
+// (เดิมคะแนนอ่านจากไฟล์ department-scores.json ซึ่งมีแค่ปี 2569 และไม่เปลี่ยนตามการแก้คะแนนในระบบ
+//  ส่วนกลางให้ใช้คะแนนรวมจากคะแนน MOU รายตัวชี้วัดแทน 2 ธ.ค. 2569)
+// ============================================================================
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const user = await requireUser();
-  // ผู้รับผิดชอบส่วนงานไม่เห็นหน้าภาพรวม
   if (!canViewDashboard(user)) redirect(homePath(user));
-  // เอาแถบเลือกไตรมาสออกแล้ว ตัวเลขสรุปจึงใช้ไตรมาสล่าสุดที่ส่งแล้วเสมอ
-  const quarter = "latest";
+  const sp = await searchParams;
 
-  const data = await getDashboardData(user, quarter);
+  const view = await getViewFiscalYear();
+  const year = view ? await trackingYear(view.id) : null;
+  if (!year) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-xl font-bold sm:text-2xl">ภาพรวม</h1>
+        <EmptyState title="ยังไม่ได้ตั้งปีบัญชี">ส่วนกลางเพิ่มปีบัญชีได้ที่ ตั้งค่าระบบ &gt; ปีบัญชี</EmptyState>
+      </div>
+    );
+  }
 
-  // รหัสส่วนงานของผู้ใช้ ใช้ทั้งไฮไลต์แถวและจำกัดสิ่งที่มองเห็น
-  const myDepartment = user.departmentId
-    ? await db.department.findUnique({
-        where: { id: user.departmentId },
-        select: { code: true },
-      })
-    : null;
-  const myCode = myDepartment?.code ?? null;
+  const quarter = parseQuarter(sp.q, defaultTrackingQuarter(year.year));
+  const data = await getTrackingOverview(user, year, quarter);
+  const t = data.totals;
 
-  // ไฟล์คะแนนอ้างส่วนงานด้วยรหัส แต่หน้ารายงานผลรับ id จึงต้องแปลงก่อนทำลิงก์
-  // หน้ารายงานผลตรวจสิทธิ์เองอีกชั้น ถ้าเปิด dept ที่ไม่มีสิทธิ์จะไม่เห็นข้อมูล
-  const allDepartments = await db.department.findMany({
-    select: { id: true, code: true, isActive: true, commandLineId: true },
-    orderBy: { sortOrder: "asc" },
-  });
-  const departmentIdByCode = new Map(allDepartments.map((d) => [d.code, d.id]));
-
-  // สายบังคับบัญชาตามที่ส่วนกลางจัดไว้ใน ตั้งค่าระบบ > สายบังคับบัญชา
   const commandLines = await db.commandLine.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true, name: true },
+    select: { name: true },
   });
-  const activeDepartments = allDepartments.filter((d) => d.isActive);
 
-  // คะแนนจากไฟล์สรุปของส่วนกลาง ของปีบัญชีที่ใช้งานอยู่
-  // เปลี่ยนปีบัญชีที่ ตั้งค่าระบบ แล้วหน้านี้เปลี่ยนตามทันที ไม่ค้างเป็นปีเก่า
-  const scores = departmentScoresFor(data.fiscalYear?.year ?? null);
+  const scoreLabel = data.scoreQuarter ? `ณ ไตรมาส ${data.scoreQuarter}` : "";
+  const counted = t.departments - (data.departments.filter((d) => d.state === "NO_INDICATORS").length);
 
-  // ไตรมาส 4 ไฟล์ของส่วนกลางมีแค่ "คะแนนปี" (คะแนน ณ ไตรมาส 4) ไม่มีคะแนนไตรมาสแยก
-  // ถ้าไตรมาสล่าสุดไม่มีคะแนนไตรมาสเลยสักส่วนงาน ให้ซ่อนคอลัมน์ ไม่โชว์ "–" ทั้งคอลัมน์
-  const showQuarterScore =
-    !!scores &&
-    scores.departments.some(
-      (d) => d.quarterScores[String(scores.latestQuarter) as QuarterKey] !== null
-    );
-  const tableCols = showQuarterScore ? 4 : 3;
+  // ---- กราฟแท่ง: แปลงเป็นรูปแบบที่กราฟเดิมรับ (กราฟนี้ส่วนกลางออกแบบไว้แล้ว) ----
+  const barRows: DepartmentScoreRow[] = data.departments.map((d) => ({
+    rank: d.rank ?? 0,
+    code: d.code,
+    sourceName: d.code,
+    quarterScores: { "1": d.quarterScores[0], "2": d.quarterScores[1], "3": d.quarterScores[2], "4": d.quarterScores[3] },
+    yearScore: d.score,
+    line: d.commandLine,
+    inSystem: true,
+  }));
 
-  // ผู้รับผิดชอบส่วนงานเห็นเฉพาะแถวของตัวเอง ตามกฎการมองเห็นเดียวกับทั้งระบบ
-  // ส่วนกลางและผู้บริหารเห็นทุกแถวเพื่อเปรียบเทียบกัน
-  const visibleScores = !scores
-    ? []
-    : isDepartmentRole(user.role)
-      ? scores.departments.filter((d) => d.code === myCode)
-      : scores.departments;
+  // ---- กราฟเส้น: หนึ่งเส้นต่อหนึ่งปีบัญชี แกนนอนเป็นไตรมาส ----
+  const trendYears = [...new Set(data.trend.map((p) => p.year))].slice(-4);
+  const series = trendYears.map((y, i) => ({
+    label: `ปีบัญชี ${y}`,
+    values: [1, 2, 3, 4].map((q) => data.trend.find((p) => p.year === y && p.quarter === q)?.average ?? null),
+    ...SERIES_COLORS[i % SERIES_COLORS.length],
+  }));
 
-  // คะแนนชุดเดียวกัน แต่จัดกลุ่มตามสายบังคับบัญชา ใช้กฎการมองเห็นเดียวกัน
-  const lineGroups = !scores
-    ? []
-    : groupScoresByLines(
-        scores,
-        commandLines.map((l) => ({
-          name: l.name,
-          codes: activeDepartments.filter((d) => d.commandLineId === l.id).map((d) => d.code),
-        })),
-        activeDepartments.filter((d) => d.commandLineId === null).map((d) => d.code),
-        isDepartmentRole(user.role) ? new Set(myCode ? [myCode] : []) : null
-      );
+  const lineGroups = [...commandLines.map((l) => l.name), null].map((name) => {
+    const rows = data.departments
+      .filter((d) => d.commandLine === name)
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+    const scored = rows.filter((r) => r.score !== null);
+    return {
+      name: name ?? "ยังไม่ระบุสาย",
+      rows,
+      average: scored.length === 0 ? null : scored.reduce((s, r) => s + r.score!, 0) / scored.length,
+    };
+  }).filter((g) => g.rows.length > 0);
 
-  // คะแนนเฉลี่ยบนการ์ด ใช้คะแนนปีจากไฟล์สรุปของส่วนกลาง ชุดเดียวกับกราฟและตารางข้างล่าง
-  // (เดิมคิดจากผลที่กรอกในระบบ ซึ่งยังไม่มีใครกรอก การ์ดจึงขึ้น – ตลอด)
-  // ผู้รับผิดชอบส่วนงานเห็นคะแนนของส่วนงานตัวเอง ส่วนกลางและผู้บริหารเห็นค่าเฉลี่ยทุกส่วนงาน
-  const averageScore = averageYearScore(visibleScores);
-
-  const tiles = [
-    {
-      label: "ส่วนงาน",
-      value: data.departments.length.toLocaleString("th-TH"),
-      hint:
-        isDepartmentRole(user.role)
-          ? "ส่วนงานของคุณ"
-          : `${data.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`,
-    },
-    {
-      label: "ส่งผลแล้ว",
-      value: `${data.submittedPct}%`,
-      hint: `${data.submittedCount.toLocaleString("th-TH")} จาก ${data.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`,
-    },
-    {
-      label: isDepartmentRole(user.role) ? "คะแนนปี" : "คะแนนเฉลี่ย",
-      value: averageScore === null ? "–" : averageScore.toFixed(3),
-      hint: !scores
-        ? `ยังไม่มีคะแนนของปีบัญชี ${data.fiscalYear?.year ?? "-"}`
-        : `คะแนนปี เต็ม 5 · ณ ไตรมาส ${scores.latestQuarter}${
-            isDepartmentRole(user.role) ? "" : ` · ${visibleScores.length} ส่วนงาน`
-          }`,
-    },
-    {
-      label: "ยังไม่ส่งเลย",
-      value: data.notStartedDepartments.length.toLocaleString("th-TH"),
-      hint:
-        data.departments.length === 0
-          ? "ปีบัญชีนี้ยังไม่มีตัวชี้วัด"
-          : data.notStartedDepartments.length === 0
-          ? "ทุกส่วนงานเริ่มส่งแล้ว"
-          : `ส่วนงาน: ${data.notStartedDepartments.slice(0, 4).join(" · ")}${
-              data.notStartedDepartments.length > 4 ? " …" : ""
-            }`,
-    },
-  ];
-
-  const exportHref = `/api/export/summary?q=${quarter}`;
+  const quarterHref = (q: number) => `/dashboard?q=${q}`;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl">ภาพรวม</h1>
+          <h1 className="text-xl font-bold sm:text-2xl">ภาพรวมการติดตามผลตามบันทึกข้อตกลง (MOU)</h1>
           <p className="mt-1 text-sm text-slate-600">
-            {user.name} · {ROLE_LABEL[user.role]}
-            {data.fiscalYear
-              ? ` · ปีบัญชี ${data.fiscalYear.year}`
-              : " · ยังไม่ได้ตั้งปีบัญชี"}
+            {user.name} · {ROLE_LABEL[user.role]} · ปีบัญชี {year.year} · สถานะการรายงานไตรมาส {quarter}
+            {data.departments[0] && ` (ปิดรับผล ${formatThaiDate(data.departments[0].closeAt)})`}
           </p>
         </div>
-
-        <a
-          href={exportHref}
-          className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium transition hover:bg-slate-50"
-        >
-          ดาวน์โหลดเป็น Excel
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <QuarterTabs current={quarter} hrefFor={quarterHref} />
+          <a
+            href={`/api/export/summary?q=${quarter}`}
+            className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-surface px-4 text-sm font-medium transition hover:bg-slate-50"
+          >
+            ดาวน์โหลด Excel
+          </a>
+        </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map((t) => (
-          <div
-            key={t.label}
-            className="rounded-xl border border-slate-200 bg-surface p-4 shadow-sm"
-          >
-            <dt className="text-sm text-slate-600">{t.label}</dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums">{t.value}</dd>
-            <p className="mt-1 text-xs text-slate-500">{t.hint}</p>
-          </div>
-        ))}
-      </dl>
+      {/* ---- แถวที่ 1: สถานะการรายงาน ---- */}
+      <section aria-label="สถานะการรายงานผล">
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <KpiCard label="ส่วนงานทั้งหมด" value={t.departments.toLocaleString("th-TH")} hint={`${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`} tone="brand" href="/departments" />
+          <KpiCard label="รายงานผลแล้ว" value={t.reported.toLocaleString("th-TH")} hint="กดส่งผลครบทุกตัวชี้วัด" tone="good" href={`/departments?q=${quarter}&status=REPORTED`} />
+          <KpiCard label="อยู่ระหว่างดำเนินการ" value={t.inProgress.toLocaleString("th-TH")} hint="ส่งบางส่วน / บันทึกร่างไว้" tone="warn" href={`/departments?q=${quarter}&status=IN_PROGRESS`} />
+          <KpiCard
+            label="ยังไม่รายงาน"
+            value={(t.notReported + t.overdue + t.notDue).toLocaleString("th-TH")}
+            hint={t.overdue > 0 ? `เกินกำหนดแล้ว ${t.overdue} ส่วนงาน` : t.notDue > 0 ? "ยังไม่ถึงกำหนด" : "ยังไม่มีส่วนงานเกินกำหนด"}
+            tone={t.overdue > 0 ? "bad" : "default"}
+            href={`/departments?q=${quarter}&status=${t.overdue > 0 ? "OVERDUE" : "NOT_REPORTED"}`}
+          />
+          <KpiCard
+            label="ร้อยละความสำเร็จการรายงาน"
+            value={`${t.successPct.toLocaleString("th-TH")}%`}
+            hint={`ส่งแล้ว ${t.submittedIndicators.toLocaleString("th-TH")}/${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`}
+            tone={t.successPct >= 100 ? "good" : t.successPct >= 50 ? "warn" : "bad"}
+          />
+        </dl>
+      </section>
 
-      {data.submittedCount > 0 && data.submittedPct < 100 && (
-        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          ยังส่งผลไม่ครบ ({data.submittedPct}%) คะแนนที่เห็นจึงเป็นคะแนนเท่าที่ส่งมาแล้ว
-          ไม่ใช่คะแนนสุดท้าย ส่วนงานที่ส่งน้อยกว่าจะดูเหมือนได้คะแนนต่ำกว่าโดยอัตโนมัติ
-        </p>
-      )}
-
-      {!scores ? (
-        // ยังไม่ได้นำเข้าไฟล์คะแนนของปีบัญชีนี้ บอกให้ชัดแทนการโชว์คะแนนปีอื่น
-        <section className="rounded-xl border border-dashed border-slate-300 bg-surface px-5 py-8 text-center sm:px-6">
-          <h2 className="font-semibold">
-            ยังไม่มีคะแนนภาพรวมของปีบัญชี {data.fiscalYear?.year ?? "-"}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            กราฟและตารางคะแนนของแต่ละส่วนงานจะแสดงเมื่อนำเข้าไฟล์สรุปคะแนนของปีนี้แล้ว
-            {yearsWithScores().length > 0 &&
-              ` · ตอนนี้มีข้อมูลของปีบัญชี ${yearsWithScores().join(", ")}`}
+      {/* ---- แถวที่ 2: คะแนน MOU ---- */}
+      <section aria-label="คะแนน MOU">
+        <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <KpiCard
+            label={`คะแนนเฉลี่ยรวม MOU ${scoreLabel}`}
+            value={formatScore(t.averageScore)}
+            hint={data.scoreQuarter ? `เต็ม 5 · เฉลี่ย ${t.departments - t.notEvaluated} ส่วนงานที่มีคะแนน` : `ปีบัญชี ${year.year} ยังไม่มีคะแนน MOU`}
+            tone="brand"
+            href="/scores"
+          />
+          <KpiCard label={`ผ่านเกณฑ์ (≥ ${year.passScore.toFixed(3)})`} value={t.passed.toLocaleString("th-TH")} hint={t.notEvaluated > 0 ? `ยังไม่ประเมิน ${t.notEvaluated} ส่วนงาน` : "ส่วนงาน"} tone="good" href="/scores?filter=pass" />
+          <KpiCard label="ไม่ผ่านเกณฑ์" value={t.failed.toLocaleString("th-TH")} hint="ส่วนงาน" tone={t.failed > 0 ? "bad" : "default"} href="/scores?filter=fail" />
+          <KpiCard
+            label={data.prevYear ? `เทียบปีบัญชี ${data.prevYear.year}` : "เทียบปีก่อน"}
+            value={t.comparable === 0 ? "–" : `▲${t.improved} ▼${t.declined}`}
+            hint={
+              t.comparable === 0
+                ? data.prevYear
+                  ? "ยังไม่มีคะแนนพอเทียบได้ทั้งสองปี"
+                  : "ไม่มีข้อมูลปีก่อน"
+                : `คะแนนเพิ่มขึ้น ${t.improved} · ลดลง ${t.declined}${t.unchanged ? ` · เท่าเดิม ${t.unchanged}` : ""} ส่วนงาน`
+            }
+            tone={t.comparable === 0 ? "default" : t.improved >= t.declined ? "good" : "warn"}
+          />
+        </dl>
+        {!data.scoreQuarter && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            ปีบัญชี {year.year} ยังไม่มีคะแนน MOU ที่ส่วนกลางประเมิน คะแนนจะแสดงเมื่อกรอกคะแนนรายตัวชี้วัดแล้ว
+            {data.prevYear && ` · ดูคะแนนปี ${data.prevYear.year} ได้จากแถบ "ปีบัญชีที่แสดง" ด้านบน`}
           </p>
-        </section>
-      ) : (
-        <>
-        {/* กราฟ "ผลการประเมินคะแนนแต่ละส่วนงาน (เทียบปี)" ตามแบบของส่วนกลาง
-            ข้อมูลชุดเดียวกับตารางข้างล่าง - หัวข้ออยู่ในตัวกราฟแล้ว
-            ซ่อนเมื่อเห็นได้ส่วนงานเดียว เพราะกราฟแท่งเดียวไม่มีอะไรให้เปรียบเทียบ */}
-        {visibleScores.length > 1 && (
-          <section className="rounded-xl border border-slate-200 bg-surface shadow-sm">
-            <div className={`${SECTION_BODY} pt-6`}>
-              <YearScoreChart
-                rows={visibleScores}
-                myCode={myCode}
-                hrefFor={(code) => {
-                  const id = departmentIdByCode.get(code);
-                  return id ? `/reports?dept=${id}` : null;
-                }}
-              />
-            </div>
-            <p className={SECTION_FOOT}>
-              ปีบัญชี {scores.fiscalYear} · คะแนน ณ ไตรมาส {scores.latestQuarter} ·
-              เรียงจากคะแนนมากไปน้อย · คะแนนเต็ม 5
-            </p>
-          </section>
         )}
+      </section>
 
-        {/* คะแนนภาพรวมของแต่ละส่วนงาน ตามไฟล์สรุปของส่วนกลาง
-            แยกจากตัวเลขที่ระบบคำนวณเอง เพราะเป็นคนละชุดข้อมูล
-            ถ้าเอามาปนกันโดยไม่บอก ผู้อ่านจะแยกไม่ออกว่าเลขไหนมาจากไหน */}
-        <section className="rounded-xl border border-slate-200 bg-surface shadow-sm">
-          <div className={SECTION_HEAD}>
-            <h2 className="font-semibold">คะแนนภาพรวมของแต่ละส่วนงาน</h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              ปีบัญชี {scores.fiscalYear} · คะแนน ณ ไตรมาส {scores.latestQuarter} ·
-              เรียงตามคะแนนปี · คะแนนเต็ม 5 ·
-              จากไฟล์สรุปของส่วนกลาง{" "}
-              <span className="text-slate-500">({scores.source})</span>
-            </p>
+      {/* ---- สถานะ (โดนัท) + สิ่งที่ต้องติดตาม ---- */}
+      <div className="grid gap-6 lg:grid-cols-5">
+        <section className={`${CARD} lg:col-span-2`}>
+          <div className={CARD_HEAD}>
+            <h2 className="font-semibold">สถานะการรายงานผลไตรมาส {quarter}</h2>
+            <p className="mt-0.5 text-sm text-slate-600">นับเป็นส่วนงาน · &quot;รายงานแล้ว&quot; = หัวหน้าส่วนงานกดส่งผลครบทุกตัวชี้วัด</p>
           </div>
-
-          <div className={`${SECTION_BODY} overflow-x-auto`}>
-            <table className={TABLE}>
-              <thead>
-                <tr>
-                  <ScoreHeader first="ลำดับ" showQuarter={showQuarterScore} quarter={scores.latestQuarter} />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleScores.map((d, i) => (
-                  <tr key={d.code} className={rowTone(d.code === myCode, i)}>
-                    <td className={`${TD} text-slate-500`}>{d.rank || "–"}</td>
-                    <td className={`${TD} whitespace-nowrap`}>
-                      {departmentIdByCode.has(d.code) ? (
-                        <Link
-                          href={`/reports?dept=${departmentIdByCode.get(d.code)}`}
-                          title={`ดูรายงานผลของ ${d.code}`}
-                          className="font-medium text-brand-ink underline decoration-brand-200 underline-offset-4 transition hover:text-brand-900 hover:decoration-brand-700"
-                        >
-                          {d.sourceName}
-                        </Link>
-                      ) : (
-                        d.sourceName
-                      )}
-                      {!d.inSystem && (
-                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
-                          ไม่มีในระบบแล้ว
-                        </span>
-                      )}
-                      {d.code === myCode && (
-                        <span className="ml-2 rounded bg-accent-200 px-1.5 py-0.5 text-xs font-medium text-accent-900">
-                          ส่วนงานของคุณ
-                        </span>
-                      )}
-                    </td>
-                    {showQuarterScore && <QuarterCell d={d} scores={scores} />}
-                    <YearCell d={d} />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className={CARD_BODY}>
+            <DonutChart
+              ariaLabel={`สถานะการรายงานผลไตรมาส ${quarter}`}
+              centerValue={`${t.reported}/${counted}`}
+              centerLabel="รายงานแล้ว"
+              segments={(["REPORTED", "IN_PROGRESS", "NOT_REPORTED", "OVERDUE", "NOT_DUE"] as const)
+                .map((s) => ({
+                  label: REPORT_STATE_META[s].label,
+                  value: data.departments.filter((d) => d.state === s).length,
+                  fill: REPORT_STATE_META[s].fill,
+                  dot: REPORT_STATE_META[s].dot,
+                }))
+                .filter((s) => s.value > 0 || s.label !== REPORT_STATE_META.NOT_DUE.label)}
+            />
           </div>
-
-          <p className={SECTION_FOOT}>
-            ตัวเลขชุดนี้มาจากไฟล์สรุปของส่วนกลาง ไม่ได้คำนวณจากผลที่กรอกในระบบ
-            จึงไม่เปลี่ยนตามการกรอกผลรายไตรมาส ·{" "}
-            {showQuarterScore && "คะแนนไตรมาสเทียบกับแผนของไตรมาสนั้น · "}
-            คะแนนปีเทียบกับแผนทั้งปี ณ ไตรมาส {scores.latestQuarter}
-          </p>
         </section>
 
-        {/* คะแนนชุดเดียวกับตารางข้างบน แต่จัดกลุ่มตามสายบังคับบัญชา
-            ตารางข้างบนตอบว่า "ส่วนงานไหนได้เท่าไร" ตารางนี้ตอบว่า "สายไหนไปได้ดีแค่ไหน"
-            คนละคำถาม จึงแยกเป็นคนละหัวข้อ ไม่ยุบรวมกัน */}
-        <section className="rounded-xl border border-slate-200 bg-surface shadow-sm">
-          <div className={SECTION_HEAD}>
-            <h2 className="font-semibold">คะแนนภาพรวมส่วนงานแยกตามสายบังคับบัญชา</h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              ปีบัญชี {scores.fiscalYear} · คะแนน ณ ไตรมาส {scores.latestQuarter} ·
-              คะแนนเต็ม 5 ·
-              แต่ละสายเรียงจากคะแนนมากไปน้อย
-            </p>
+        <section className={`${CARD} lg:col-span-3`}>
+          <div className={`${CARD_HEAD} flex items-baseline justify-between gap-3`}>
+            <div>
+              <h2 className="font-semibold">เรื่องที่ต้องติดตาม</h2>
+              <p className="mt-0.5 text-sm text-slate-600">คำนวณจากข้อมูลจริง ณ ตอนเปิดหน้า · เรียงจากเร่งด่วนที่สุด</p>
+            </div>
+            <Link href={`/follow-up?q=${quarter}`} className="shrink-0 text-sm font-medium text-brand-ink hover:underline">
+              ดูทั้งหมด ({data.alerts.length}) →
+            </Link>
           </div>
-
-          {/* หนึ่งสายหนึ่งตาราง มีหัวข้อของตัวเอง ใช้ table-fixed และความกว้างคอลัมน์เท่ากัน
-              ให้คอลัมน์ของทุกตารางตรงแนวกันเวลาเลื่อนดูต่อกัน */}
-          <div className={`${SECTION_BODY} space-y-8`}>
-            {lineGroups.map((line) => (
-              <div key={line.name}>
-                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <h3 className="font-semibold text-brand-ink">
-                    {line.name}
-                    <span className="ml-2 text-sm font-normal text-slate-500">
-                      {line.departments.length} ส่วนงาน
+          {data.alerts.length === 0 ? (
+            <p className={`${CARD_BODY} text-sm text-slate-600`}>ไม่มีเรื่องที่ต้องติดตามในไตรมาสนี้</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {data.alerts.slice(0, 7).map((a, i) => (
+                <li key={i}>
+                  <Link href={a.href} className="flex items-start gap-3 px-5 py-3 transition hover:bg-slate-50 sm:px-6">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
+                        a.severity === "high" ? "bg-red-600" : a.severity === "medium" ? "bg-amber-500" : "bg-sky-500"
+                      }`}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{a.title}</span>
+                      <span className="block text-xs text-slate-500">
+                        {ALERT_KIND_LABEL[a.kind]} · {a.detail}
+                        {a.dueAt && ` · กำหนด ${formatThaiDate(a.dueAt)}`}
+                      </span>
                     </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* ---- คะแนนรายส่วนงาน ---- */}
+      {data.scoreQuarter ? (
+        <section className={CARD}>
+          <div className={`${CARD_BODY} pt-6`}>
+            <YearScoreChart
+              rows={barRows}
+              myCode={null}
+              hrefFor={(code) => {
+                const d = data.departments.find((x) => x.code === code);
+                return d ? `/departments/${d.id}` : null;
+              }}
+              title={`คะแนนรวม MOU แต่ละส่วนงาน ${scoreLabel}`}
+              axisLabel={`คะแนนรวม MOU ${scoreLabel}`}
+            />
+          </div>
+          <p className={CARD_FOOT}>
+            ปีบัญชี {year.year} · คะแนนรวม = ผลรวม (คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100) จากคะแนน MOU ที่ส่วนกลางประเมิน ·
+            เกณฑ์ผ่าน ≥ {year.passScore.toFixed(3)} · คะแนนเต็ม 5 · กดชื่อส่วนงานเพื่อดูรายละเอียด
+          </p>
+        </section>
+      ) : null}
+
+      {/* ---- แนวโน้ม ---- */}
+      <section className={CARD}>
+        <div className={CARD_HEAD}>
+          <h2 className="font-semibold">แนวโน้มคะแนนเฉลี่ยรวม MOU ย้อนหลังตามปีบัญชี</h2>
+          <p className="mt-0.5 text-sm text-slate-600">คะแนนเฉลี่ยของทุกส่วนงานที่มีคะแนน แยกรายไตรมาส · เส้นประสีแดง = เกณฑ์ผ่านของปี {year.year}</p>
+        </div>
+        <div className={CARD_BODY}>
+          {series.length === 0 ? (
+            <EmptyState title="ยังไม่มีคะแนน MOU ในระบบ" />
+          ) : (
+            <>
+              <LineChart
+                ariaLabel="แนวโน้มคะแนนเฉลี่ยรวม MOU รายไตรมาส แยกตามปีบัญชี"
+                xLabels={["ไตรมาส 1", "ไตรมาส 2", "ไตรมาส 3", "ไตรมาส 4"]}
+                series={series}
+                threshold={{ value: year.passScore, label: `เกณฑ์ผ่าน ${year.passScore.toFixed(2)}` }}
+              />
+              {series.length === 1 && (
+                <p className="mt-2 text-center text-xs text-slate-500">
+                  มีคะแนนในระบบเพียงปีบัญชีเดียว เส้นของปีถัดไปจะปรากฏเมื่อมีการประเมินคะแนน
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* ---- แยกตามสายบังคับบัญชา ---- */}
+      {data.scoreQuarter && (
+        <section className={CARD}>
+          <div className={CARD_HEAD}>
+            <h2 className="font-semibold">คะแนนแยกตามสายบังคับบัญชา</h2>
+            <p className="mt-0.5 text-sm text-slate-600">คะแนนรวม MOU {scoreLabel} · แต่ละสายเรียงจากคะแนนมากไปน้อย · สายตั้งค่าได้ที่ ตั้งค่าระบบ &gt; สายบังคับบัญชา</p>
+          </div>
+          <div className={`${CARD_BODY} grid gap-6 lg:grid-cols-2`}>
+            {lineGroups.map((g) => (
+              <div key={g.name}>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-semibold text-brand-ink">
+                    {g.name} <span className="text-sm font-normal text-slate-500">{g.rows.length} ส่วนงาน</span>
                   </h3>
                   <p className="text-sm text-slate-600">
-                    {line.averageYearScore === null ? (
-                      "ยังไม่มีข้อมูลในไฟล์ปีนี้"
-                    ) : (
-                      <>
-                        คะแนนปีเฉลี่ยทั้งสาย{" "}
-                        <span className="font-semibold tabular-nums text-brand-ink">
-                          {line.averageYearScore.toFixed(3)}
-                        </span>
-                      </>
-                    )}
+                    เฉลี่ย <span className="font-semibold tabular-nums text-brand-ink">{formatScore(g.average)}</span>
                   </p>
                 </div>
-
-                <div className="overflow-x-auto">
-                  <table className={TABLE}>
-                    <thead>
-                      <tr>
-                        <ScoreHeader first="ลำดับรวม" showQuarter={showQuarterScore} quarter={scores.latestQuarter} />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {line.departments.length === 0 ? (
-                        <tr>
-                          <td colSpan={tableCols} className={`${TD} text-slate-500`}>
-                            ไม่มีส่วนงานในสายนี้
-                          </td>
-                        </tr>
-                      ) : (
-                        line.departments.map((d, i) => (
-                          <tr key={d.code} className={rowTone(d.code === myCode, i)}>
-                            <td className={`${TD} text-slate-500`}>{d.rank || "–"}</td>
-                            <td className={`${TD} whitespace-nowrap`}>
-                              {d.sourceName}
-                              {d.code === myCode && (
-                                <span className="ml-2 rounded bg-accent-200 px-1.5 py-0.5 text-xs font-medium text-accent-900">
-                                  ส่วนงานของคุณ
-                                </span>
-                              )}
-                            </td>
-                            {showQuarterScore && <QuarterCell d={d} scores={scores} />}
-                            <YearCell d={d} />
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <LineTable rows={g.rows} />
               </div>
             ))}
           </div>
-
-          <p className={SECTION_FOOT}>
-            &quot;ลำดับรวม&quot; คือลำดับเทียบกับทั้ง 30 ส่วนงาน ไม่ใช่ลำดับภายในสาย ·
-            ตัวเลขมาจากไฟล์สรุปของส่วนกลาง ไม่ได้คำนวณจากผลที่กรอกในระบบ
-          </p>
+          <p className={CARD_FOOT}>&quot;ลำดับ&quot; คือลำดับเทียบกับทุกส่วนงาน ไม่ใช่ลำดับภายในสาย</p>
         </section>
-        </>
       )}
     </div>
   );
 }
 
-// ---- รูปแบบตารางคะแนน ใช้ร่วมกันทั้งสองตาราง ----
-// เส้นทุกช่องและหัวตารางสีเข้ม ให้อ่านเทียบแถวได้ง่ายเหมือนตารางในไฟล์ Excel ที่ผู้ใช้คุ้นเคย
-// ความกว้างคอลัมน์กำหนดเป็นสัดส่วนเดียวกันทุกตาราง (table-fixed) ให้ทุกตารางหน้าตาเท่ากันและตรงแนว
-const TABLE = "w-full min-w-[40rem] table-fixed border-collapse border border-slate-300 text-sm";
-const TH = "border border-brand-800 bg-brand-700 px-4 py-3.5 text-center font-semibold text-white";
-const TD = "border border-slate-300 px-4 py-3 text-center tabular-nums";
-
-// ระยะห่างภายในกล่องหัวข้อ ใช้ชุดเดียวกันทุกกล่อง
-const SECTION_HEAD = "border-b border-slate-200 px-5 py-4 sm:px-6";
-const SECTION_BODY = "px-5 py-5 sm:px-6";
-const SECTION_FOOT = "border-t border-slate-200 px-5 py-3 text-xs text-slate-500 sm:px-6";
-
-/** สลับสีพื้นแถว และไฮไลต์แถวของส่วนงานผู้ใช้ */
-function rowTone(isMine: boolean, index: number): string {
-  if (isMine) return "bg-accent-50";
-  return index % 2 === 1 ? "bg-slate-50 hover:bg-brand-50" : "bg-surface hover:bg-brand-50";
-}
-
-/**
- * หัวตารางคะแนน ใช้ร่วมกันทั้งตารางรวมและตารางแยกสาย ให้คอลัมน์ตรงแนวกัน
- * ไม่มีคะแนนไตรมาส (เช่น ไตรมาส 4) จะเหลือ 3 คอลัมน์ และหัวคะแนนปีบอกว่าเป็นคะแนน ณ ไตรมาสไหน
- */
-function ScoreHeader({ first, showQuarter, quarter }: { first: string; showQuarter: boolean; quarter: number }) {
-  return showQuarter ? (
-    <>
-      <th className={`${TH} w-[14%]`}>{first}</th>
-      <th className={`${TH} w-[38%]`}>ส่วนงาน</th>
-      <th className={`${TH} w-[24%]`}>คะแนนไตรมาส {quarter}</th>
-      <th className={`${TH} w-[24%]`}>คะแนนปี</th>
-    </>
-  ) : (
-    <>
-      <th className={`${TH} w-[14%]`}>{first}</th>
-      <th className={`${TH} w-[50%]`}>ส่วนงาน</th>
-      <th className={`${TH} w-[36%]`}>คะแนนปี ณ ไตรมาส {quarter}</th>
-    </>
-  );
-}
-
-/** คะแนนไตรมาสล่าสุดที่นำเข้า */
-function QuarterCell({ d, scores }: { d: DepartmentScoreRow; scores: DepartmentScoreData }) {
-  const score = d.quarterScores[String(scores.latestQuarter) as QuarterKey];
+function LineTable({ rows }: { rows: DepartmentTracking[] }) {
   return (
-    <td className={`${TD} whitespace-nowrap`}>
-      {score === null ? <span className="text-slate-400">–</span> : score.toFixed(3)}
-    </td>
-  );
-}
-
-/** คะแนนปี */
-function YearCell({ d }: { d: DepartmentScoreRow }) {
-  return (
-    <td className={`${TD} whitespace-nowrap`}>
-      {d.yearScore === null ? <span className="text-slate-400">–</span> : d.yearScore.toFixed(3)}
-    </td>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[26rem] border-collapse text-sm">
+        <thead>
+          <tr className="bg-brand-700 text-white">
+            <th className="px-3 py-2 text-center font-semibold">ลำดับ</th>
+            <th className="px-3 py-2 text-left font-semibold">ส่วนงาน</th>
+            <th className="px-3 py-2 text-right font-semibold">คะแนน</th>
+            <th className="px-3 py-2 text-right font-semibold">เทียบปีก่อน</th>
+            <th className="px-3 py-2 text-center font-semibold">ผล</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((d, i) => (
+            <tr key={d.id} className={`border-b border-slate-200 ${i % 2 ? "bg-slate-50" : ""}`}>
+              <td className="px-3 py-2 text-center tabular-nums text-slate-500">{d.rank ?? "–"}</td>
+              <td className="px-3 py-2">
+                <Link href={`/departments/${d.id}`} className="font-medium text-brand-ink hover:underline" title={d.name}>
+                  {d.code}
+                </Link>
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">{formatScore(d.score)}</td>
+              <td className="px-3 py-2 text-right"><DeltaText delta={d.delta} /></td>
+              <td className="px-3 py-2 text-center"><PassBadge pass={d.pass} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
