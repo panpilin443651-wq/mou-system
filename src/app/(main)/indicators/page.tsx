@@ -254,8 +254,8 @@ async function DepartmentScores({
         {latest && (
           <div className="flex items-center gap-4 rounded-xl border-l-4 border-accent-400 bg-gradient-to-r from-header-from to-header-to px-5 py-3 text-white shadow-md">
             <div className="text-sm leading-snug">
-              <p className="font-semibold">คะแนนรวม</p>
-              <p className="text-white/85">งวด {latest.label}</p>
+              <p className="font-semibold">คะแนนผลการดำเนินงาน</p>
+              <p className="text-white/85">งวด {latest.label} · หลังหักคะแนน</p>
             </div>
             <p className="flex items-baseline gap-1.5">
               <span className="text-3xl font-bold tabular-nums text-accent-300">

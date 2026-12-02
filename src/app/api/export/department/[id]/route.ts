@@ -9,6 +9,7 @@ import {
   trackingYear,
 } from "@/lib/tracking";
 import { REPORT_STATUS_LABEL, getDepartmentDetail } from "@/lib/department-detail";
+import { deductionLabel } from "@/lib/mou-scores";
 
 // ============================================================================
 // ดาวน์โหลดรายละเอียดของส่วนงานเดียวเป็น Excel - ตัวเลขชุดเดียวกับหน้า /departments/[id]
@@ -57,7 +58,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     [`สถานะการรายงานไตรมาส ${quarter}`, REPORT_STATE_META[row.state].label],
     ["ส่งผลแล้ว (ตัวชี้วัด)", `${row.submittedCount}/${row.indicatorCount}`],
     ["คะแนนรวม MOU ณ ไตรมาส", overview.scoreQuarter ?? "ยังไม่มีคะแนน"],
-    ["คะแนนรวม MOU (เต็ม 5)", row.score ?? "ยังไม่ประเมิน"],
+    ["คะแนนรวมก่อนหัก (เต็ม 5)", row.grossScore ?? "ยังไม่ประเมิน"],
+    ["หักคะแนน", row.deductionItems.length ? row.deductionItems.map((d) => `${deductionLabel(d.category)} ${d.points}`).join(", ") : "ไม่มี"],
+    ["คะแนนผลการดำเนินงาน (หลังหัก)", row.score ?? "ยังไม่ประเมิน"],
     ["ลำดับ", row.rank ?? "-"],
     ["เกณฑ์ผ่าน", year.passScore],
     ["ผลการประเมิน", row.pass === null ? "ยังไม่ประเมิน" : row.pass ? "ผ่าน" : "ไม่ผ่าน"],
@@ -108,7 +111,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       files: ind.evidenceCount,
     });
   }
-  sheet.addRow({ code: "รวม", weight: indicators.reduce((s, i) => s + i.weight, 0), weighted: row.score ?? "" }).font = { bold: true };
+  sheet.addRow({ code: "รวม", name: "รวม (ก่อนหักคะแนน)", weight: indicators.reduce((s, i) => s + i.weight, 0), weighted: row.grossScore ?? "" }).font = { bold: true };
+  for (const d of row.deductionItems) sheet.addRow({ name: `${deductionLabel(d.category)}${d.note ? ` (${d.note})` : ""}`, weighted: -d.points });
+  sheet.addRow({ name: "คะแนนผลการดำเนินงาน (หลังหักคะแนน)", weighted: row.score ?? "" }).font = { bold: true };
   sheet.views = [{ state: "frozen", ySplit: 1 }];
 
   const hist = book.addWorksheet("ประวัติ");

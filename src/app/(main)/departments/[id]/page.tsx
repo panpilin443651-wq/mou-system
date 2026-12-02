@@ -5,6 +5,8 @@ import { canManageMouScores, isDepartmentRole } from "@/lib/permissions";
 import { getViewFiscalYear } from "@/lib/view-year";
 import { formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
 import { formatPct } from "@/lib/plan";
+import { DEDUCTION_CATEGORIES, deductionLabel } from "@/lib/mou-scores";
+import { DeductionEditor } from "./deduction-editor";
 import {
   FOLLOW_UP_LABEL,
   defaultTrackingQuarter,
@@ -113,9 +115,13 @@ export default async function DepartmentDetailPage({
           tone={row.state === "REPORTED" ? "good" : row.state === "OVERDUE" ? "bad" : "warn"}
         />
         <KpiCard
-          label={`คะแนนรวม MOU${sq ? ` ณ ไตรมาส ${sq}` : ""}`}
+          label={`คะแนนผลการดำเนินงาน${sq ? ` ณ ไตรมาส ${sq}` : ""}`}
           value={formatScore(row.score)}
-          hint={row.score === null ? "ยังไม่ได้ประเมิน" : `เต็ม 5 · ลำดับที่ ${row.rank ?? "–"} · ประเมินแล้ว ${row.scoredCount}/${row.indicatorCount} ตัวชี้วัด`}
+          hint={
+            row.score === null
+              ? "ยังไม่ได้ประเมิน"
+              : `เต็ม 5 · ลำดับที่ ${row.rank ?? "–"}${row.deduction > 0 ? ` · ก่อนหัก ${formatScore(row.grossScore)} หัก ${row.deduction.toFixed(4)}` : " · ไม่มีการหักคะแนน"}`
+          }
           tone={row.pass === false ? "bad" : row.pass ? "good" : "default"}
         />
         <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-sm">
@@ -144,7 +150,7 @@ export default async function DepartmentDetailPage({
       {/* ---- คะแนนรายไตรมาส เทียบปีก่อน ---- */}
       <section className={CARD}>
         <div className={CARD_HEAD}>
-          <h2 className="font-semibold">คะแนนรวม MOU รายไตรมาส เทียบปีก่อน</h2>
+          <h2 className="font-semibold">คะแนนผลการดำเนินงาน (หลังหักคะแนน) รายไตรมาส เทียบปีก่อน</h2>
         </div>
         <div className={`${CARD_BODY} overflow-x-auto`}>
           <table className="w-full min-w-[32rem] text-sm">
@@ -254,15 +260,32 @@ export default async function DepartmentDetailPage({
               </tbody>
               <tfoot>
                 <tr className="bg-slate-100 font-semibold">
-                  <td className="px-3 py-2.5" colSpan={2}>รวม</td>
+                  <td className="px-3 py-2.5" colSpan={2}>{row.deduction > 0 ? "รวม (ก่อนหักคะแนน)" : "รวม"}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{Math.round(totalWeight * 100) / 100}</td>
                   <td colSpan={4} />
                   <td className="px-3 py-2.5 text-right text-xs font-normal text-slate-600">ประเมินแล้ว {indicators.length - noScore.length}/{indicators.length}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">
-                    {formatScore(row.score, 4)} <span className="font-normal text-slate-500">/ 5.0000</span>
+                    {formatScore(row.grossScore, 4)} <span className="font-normal text-slate-500">/ 5.0000</span>
                   </td>
                   <td />
                 </tr>
+                {row.deductionItems.map((d) => (
+                  <tr key={d.id} className="text-red-700">
+                    <td className="px-3 py-1.5" colSpan={8}>
+                      {deductionLabel(d.category)}
+                      {d.note && <span className="ml-2 text-xs text-slate-500">{d.note}</span>}
+                    </td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">−{d.points.toFixed(4)}</td>
+                    <td />
+                  </tr>
+                ))}
+                {row.deduction > 0 && (
+                  <tr className="bg-brand-50 font-semibold">
+                    <td className="px-3 py-2.5" colSpan={8}>คะแนนผลการดำเนินงาน (หลังหักคะแนน)</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{formatScore(row.score, 4)}</td>
+                    <td />
+                  </tr>
+                )}
               </tfoot>
             </table>
           </div>
@@ -281,6 +304,27 @@ export default async function DepartmentDetailPage({
           )}
         </p>
       </section>
+
+      {/* ---- การหักคะแนน: ส่วนกลางแก้ได้ ---- */}
+      {canManageMouScores(user) && sq !== null && (
+        <section className={CARD}>
+          <div className={CARD_HEAD}>
+            <h2 className="font-semibold">การหักคะแนน ณ ไตรมาส {sq}</h2>
+            <p className="mt-0.5 text-sm text-slate-600">
+              คะแนนผลการดำเนินงาน = คะแนนรวมถ่วงน้ำหนัก − ยอดหัก · บันทึกประเภทเดิมซ้ำ = แก้ยอดของประเภทนั้น · มีผลกับทุกหน้าทันที
+            </p>
+          </div>
+          <div className={CARD_BODY}>
+            <DeductionEditor
+              fiscalYearId={year.id}
+              departmentId={dept.id}
+              quarter={sq}
+              items={row.deductionItems.map((d) => ({ id: d.id, label: deductionLabel(d.category), points: d.points, note: d.note }))}
+              categories={DEDUCTION_CATEGORIES.map((c) => ({ value: c, label: deductionLabel(c) }))}
+            />
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
         {/* ---- หลักฐาน ---- */}

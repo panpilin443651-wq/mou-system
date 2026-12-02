@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import type { Actor } from "@/lib/permissions";
 import { canViewDepartment } from "@/lib/permissions";
-import { compareCode, mouTotalsByYear, roundScore } from "@/lib/mou-scores";
+import { compareCode, mouDeductionsByYear, mouTotalsByYear, netScore, roundScore } from "@/lib/mou-scores";
 import { targetLabel } from "@/lib/scoring";
 import {
   getTrackingOverview,
@@ -319,10 +319,13 @@ export async function getDepartmentDetail(
       select: { id: true },
     });
     if (prevRow) {
-      const byQuarter = (await mouTotalsByYear([prevRow.id])).get(prevRow.id)?.get(departmentId);
+      const [gross, ded] = await Promise.all([mouTotalsByYear([prevRow.id]), mouDeductionsByYear([prevRow.id])]);
+      const byQuarter = gross.get(prevRow.id)?.get(departmentId);
+      const dedByQuarter = ded.get(prevRow.id)?.get(departmentId);
+      // คะแนนหลังหักคะแนน เหมือนแดชบอร์ด
       prevQuarterScores = [1, 2, 3, 4].map((q) => {
         const c = byQuarter?.get(q);
-        return c ? round4(c.value) : null;
+        return c ? netScore(c.value, dedByQuarter?.get(q)?.total ?? null) : null;
       });
     }
   }

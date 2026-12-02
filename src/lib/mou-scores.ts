@@ -53,6 +53,10 @@ export type DepartmentMouScores = {
     cumulative: { label: string; value: number | null }[];
     /** คะแนนรวมถ่วงน้ำหนักของแต่ละไตรมาส = ผลรวม (คะแนน × น้ำหนัก ÷ 100) - null ถ้ายังไม่มีคะแนนเลย */
     byQuarter: { quarter: number; value: number | null }[];
+    /** ยอดหักคะแนนของแต่ละไตรมาส (ตาราง MouDeduction) - ไตรมาสที่ไม่มีการหักจะไม่มีรายการ */
+    deductions: { quarter: number; total: number; items: DeductionItem[] }[];
+    /** คะแนนหลังหัก = คะแนนรวม - ยอดหัก (คะแนนผลการดำเนินงานที่ใช้ทุกหน้า) */
+    net: { quarter: number; value: number | null }[];
   };
   /** ไตรมาสที่มีตัวเลขอย่างน้อยหนึ่งช่อง - ใช้ตัดสินว่าตารางจะแสดงไตรมาสไหนบ้าง */
   quartersWithData: number[];
@@ -183,23 +187,35 @@ export async function departmentMouScores(
     })
   );
 
+  // ยอดหักคะแนนของส่วนงานนี้ (ใช้ฟังก์ชันเดียวกับแดชบอร์ด)
+  const deductionCells = (await mouDeductionsByYear([fiscalYearId])).get(fiscalYearId)?.get(departmentId);
+  const deductions = MOU_QUARTERS.flatMap((q) => {
+    const c = deductionCells?.get(q);
+    return c ? [{ quarter: q, total: c.total, items: c.items }] : [];
+  });
+  const byQuarterTotals = MOU_QUARTERS.map((q) => ({
+    quarter: q,
+    value: sumOrNull(rows.map((r) => weightedRaw(r.quarters.find((x) => x.quarter === q)?.score ?? null, r.weight))),
+  }));
+
   return {
     rows,
     totals: {
+      deductions,
+      net: byQuarterTotals.map((t) => ({
+        quarter: t.quarter,
+        value: netScore(t.value, deductions.find((d) => d.quarter === t.quarter)?.total ?? null),
+      })),
       weight: round(rows.reduce((acc, r) => acc + r.weight, 0)),
+      // คะแนนสะสมของงวด = คะแนนหลังหักคะแนนของไตรมาสปลายงวด (ส่วนกลางยืนยัน 2 ธ.ค. 2569)
       cumulative: CUMULATIVE_PERIODS.map((p) => ({
         label: p.label,
-        // บวกค่าที่ยังไม่ปัด แล้วปัดครั้งเดียว (ดู weightedRaw)
-        value: sumOrNull(
-          rows.map((r) => weightedRaw(r.quarters.find((x) => x.quarter === p.quarter)?.score ?? null, r.weight))
+        value: netScore(
+          byQuarterTotals.find((t) => t.quarter === p.quarter)?.value ?? null,
+          deductions.find((d) => d.quarter === p.quarter)?.total ?? null
         ),
       })),
-      byQuarter: MOU_QUARTERS.map((q) => ({
-        quarter: q,
-        value: sumOrNull(
-          rows.map((r) => weightedRaw(r.quarters.find((x) => x.quarter === q)?.score ?? null, r.weight))
-        ),
-      })),
+      byQuarter: byQuarterTotals,
     },
     quartersWithData,
     lastEdit,
@@ -235,6 +251,9 @@ export async function latestTotalsByDepartment(
     },
   });
 
+  // ยอดหักคะแนน - คะแนนล่าสุดที่แสดงในรายชื่อส่วนงานเป็นคะแนนหลังหัก ชุดเดียวกับแดชบอร์ด
+  const deductions = (await mouDeductionsByYear([fiscalYearId])).get(fiscalYearId);
+
   // รวมคะแนนถ่วงน้ำหนักแยกตาม (ส่วนงาน, งวด)
   const totals = new Map<string, Map<string, number>>();
   for (const ind of indicators) {
@@ -255,7 +274,8 @@ export async function latestTotalsByDepartment(
       const label = CUMULATIVE_PERIODS[i].label;
       const value = perPeriod.get(label);
       if (value !== undefined) {
-        latest.set(departmentId, { label, value: round(value) });
+        const ded = deductions?.get(departmentId)?.get(CUMULATIVE_PERIODS[i].quarter)?.total ?? null;
+        latest.set(departmentId, { label, value: netScore(value, ded)! });
         break;
       }
     }
@@ -323,4 +343,61 @@ export function latestScoredQuarter(
     for (const q of byQuarter.keys()) if (latest === null || q > latest) latest = q;
   }
   return latest;
+}
+
+// ============================================================================
+// การหักคะแนน (ตาราง MouDeduction)
+// ============================================================================
+// คะแนนผลการดำเนินงานที่แสดงทุกหน้า = คะแนนรวมถ่วงน้ำหนัก - ยอดหักของงวดนั้น (ส่วนกลางยืนยัน 2 ธ.ค. 2569)
+// ตรวจกับไฟล์จัดลำดับของส่วนกลางปี 2569 แล้ว ตรงครบ 30 ส่วนงาน (prisma/import-deductions.ts)
+// ============================================================================
+
+export const DEDUCTION_CATEGORIES = ["ACP", "LATE", "OVERLAP", "OTHER"] as const;
+export type DeductionCategory = (typeof DEDUCTION_CATEGORIES)[number];
+export const DEDUCTION_LABEL: Record<DeductionCategory, string> = {
+  ACP: "หัก ACP",
+  LATE: "หักส่งช้า",
+  OVERLAP: "หักกันเหลื่อมปี",
+  OTHER: "หักอื่นๆ",
+};
+
+export function deductionLabel(category: string): string {
+  return DEDUCTION_LABEL[category as DeductionCategory] ?? category;
+}
+
+export type DeductionItem = { id: string; category: string; points: number; note: string | null };
+export type DeductionCell = { total: number; items: DeductionItem[] };
+/** ปีบัญชี -> ส่วนงาน -> ไตรมาส -> ยอดหัก */
+export type MouDeductions = Map<number, Map<string, Map<number, DeductionCell>>>;
+
+export async function mouDeductionsByYear(fiscalYearIds: number[]): Promise<MouDeductions> {
+  const result: MouDeductions = new Map();
+  if (fiscalYearIds.length === 0) return result;
+  const rows = await db.mouDeduction.findMany({
+    where: { fiscalYearId: { in: fiscalYearIds } },
+    select: { id: true, fiscalYearId: true, departmentId: true, quarter: true, category: true, points: true, note: true },
+    orderBy: [{ category: "asc" }],
+  });
+  for (const r of rows) {
+    const byDept = result.get(r.fiscalYearId) ?? new Map<string, Map<number, DeductionCell>>();
+    const byQuarter = byDept.get(r.departmentId) ?? new Map<number, DeductionCell>();
+    const cell = byQuarter.get(r.quarter) ?? { total: 0, items: [] };
+    cell.items.push({ id: r.id, category: r.category, points: r.points, note: r.note });
+    byQuarter.set(r.quarter, cell);
+    byDept.set(r.departmentId, byQuarter);
+    result.set(r.fiscalYearId, byDept);
+  }
+  for (const byDept of result.values())
+    for (const byQuarter of byDept.values())
+      for (const cell of byQuarter.values()) cell.total = roundScore(cell.items.reduce((s, x) => s + x.points, 0));
+  return result;
+}
+
+/**
+ * คะแนนหลังหัก = คะแนนรวมก่อนหัก - ยอดหัก (ปัดครั้งเดียวตอนท้าย)
+ * null เมื่อยังไม่มีคะแนนก่อนหัก (ยังไม่ประเมิน) - มีแต่ยอดหักอย่างเดียวไม่ถือว่ามีคะแนน
+ */
+export function netScore(gross: number | null, deduction: number | null): number | null {
+  if (gross === null) return null;
+  return roundScore(gross - (deduction ?? 0));
 }

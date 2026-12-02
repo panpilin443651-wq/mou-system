@@ -1,8 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 import { getTrackingOverview, trackingYear } from "../src/lib/tracking";
 import { getDepartmentDetail } from "../src/lib/department-detail";
-import { departmentMouScores, roundScore } from "../src/lib/mou-scores";
+import { CUMULATIVE_PERIODS, departmentMouScores, latestTotalsByDepartment, roundScore } from "../src/lib/mou-scores";
 import type { Actor } from "../src/lib/permissions";
+import ranking from "./department-scores.json";
 
 // ============================================================================
 // ตรวจความถูกต้องของหน้าติดตามผล (ภาพรวม / รายส่วนงาน / คะแนน MOU / แจ้งเตือน)
@@ -14,6 +15,7 @@ import type { Actor } from "../src/lib/permissions";
 //   3. ผ่าน/ไม่ผ่าน ลำดับ และผลต่างจากปีก่อน ต้องตรงกับนิยาม
 //   4. สิทธิ์: ผู้ใช้ส่วนงานเห็นได้เฉพาะส่วนงานตัวเอง เปิดของส่วนงานอื่นต้องได้ null
 //   5. สถานะ: จำลองเวลาหลังปิดรับผล ส่วนงานที่ส่งไม่ครบต้องเป็น "เกินกำหนด"
+//   6. คะแนนหลังหักคะแนนปี 2569 ไตรมาส 4 = คะแนนในไฟล์จัดลำดับของส่วนกลาง ครบทุกส่วนงาน
 //
 // รันด้วย: npx tsx prisma/check-tracking.ts   (ผ่านทั้งหมด = exit 0)
 // ============================================================================
@@ -58,6 +60,12 @@ async function main() {
           expected.set(k, (expected.get(k) ?? 0) + (s.score * ind.weight) / 100);
         }
     const latest = quartersWithScore.size ? Math.max(...quartersWithScore) : null;
+    // หักคะแนน (จากตารางดิบ) - คะแนนที่ใช้ทุกหน้า = ก่อนหัก - ยอดหัก
+    const grossExpected = new Map(expected);
+    for (const ded of await db.mouDeduction.findMany({ where: { fiscalYearId: fy.id } })) {
+      const k = `${ded.departmentId}|${ded.quarter}`;
+      if (expected.has(k)) expected.set(k, expected.get(k)! - ded.points);
+    }
 
     const overview = await getTrackingOverview(admin, ty, 4);
     console.log(`ปีบัญชี ${fy.year}: ${overview.departments.length} ส่วนงาน · คะแนนล่าสุด ณ ไตรมาส ${overview.scoreQuarter ?? "-"}`);
@@ -88,19 +96,49 @@ async function main() {
     );
     check(overview.totals.passed + overview.totals.failed + overview.totals.notEvaluated === overview.totals.departments, `${fy.year} ผ่าน+ไม่ผ่าน+ยังไม่ประเมิน ไม่เท่าจำนวนส่วนงาน`);
 
+    // รายชื่อส่วนงานในหน้าส่วนงานและหน่วยงาน (คะแนนล่าสุด) ต้องเป็นคะแนนหลังหักชุดเดียวกัน
+    const latestList = await latestTotalsByDepartment(fy.id);
+    for (const d of overview.departments) {
+      const l = latestList.get(d.id);
+      const lastQ = [4, 3, 2].find((q) => d.quarterScores[q - 1] !== null) ?? null;
+      check(close(l?.value ?? null, lastQ === null ? null : d.quarterScores[lastQ - 1]), `${fy.year} ${d.code} คะแนนล่าสุดในรายชื่อส่วนงานไม่ตรง`);
+    }
+
     // หน้ารายละเอียด และตารางคะแนนรายตัวชี้วัดเดิม ต้องได้ตัวเลขเดียวกับแดชบอร์ด
     for (const d of overview.departments.slice(0, 30)) {
       const detail = await getDepartmentDetail(admin, d.id, ty, 4);
       check(!!detail && close(detail.row.score, d.score) && detail.row.state === d.state, `${fy.year} ${d.code} หน้ารายละเอียดไม่ตรงกับแดชบอร์ด`);
       if (detail && overview.scoreQuarter) {
         const fromRows = detail.indicators.reduce((s, i) => s + (i.weightedScore ?? 0), 0);
-        check(close(fromRows, d.score ?? 0, 5e-4), `${fy.year} ${d.code} ผลรวมรายตัวชี้วัด ${fromRows} ≠ คะแนนรวม ${d.score}`);
+        check(close(fromRows, d.grossScore ?? 0, 5e-4), `${fy.year} ${d.code} ผลรวมรายตัวชี้วัด ${fromRows} ≠ คะแนนก่อนหัก ${d.grossScore}`);
+        const g = grossExpected.get(`${d.id}|${overview.scoreQuarter}`);
+        check(close(d.grossScore, g === undefined ? null : g), `${fy.year} ${d.code} คะแนนก่อนหักไม่ตรง`);
+        check(d.score === null || close(d.score, roundScore((d.grossScore ?? 0) - d.deduction)), `${fy.year} ${d.code} หลังหัก ≠ ก่อนหัก - ยอดหัก`);
       }
       const legacy = await departmentMouScores(fy.id, d.id);
+      // ป้ายคะแนนสะสม 6/9/12 เดือน (หน้าส่วนงานและหน่วยงาน) = คะแนนหลังหักของไตรมาสปลายงวด
+      CUMULATIVE_PERIODS.forEach((per, i) =>
+        check(close(legacy.totals.cumulative[i].value, d.quarterScores[per.quarter - 1]), `${fy.year} ${d.code} งวด ${per.label} ไม่ตรงกับแดชบอร์ด`)
+      );
       for (const q of [1, 2, 3, 4]) {
-        check(close(legacy.totals.byQuarter[q - 1].value, d.quarterScores[q - 1]), `${fy.year} ${d.code} ไตรมาส ${q} ไม่ตรงกับตารางคะแนนรายตัวชี้วัดเดิม (${legacy.totals.byQuarter[q - 1].value} vs ${d.quarterScores[q - 1]})`);
+        check(close(legacy.totals.net[q - 1].value, d.quarterScores[q - 1]), `${fy.year} ${d.code} ไตรมาส ${q} ไม่ตรงกับตารางคะแนนรายตัวชี้วัดเดิม (${legacy.totals.net[q - 1].value} vs ${d.quarterScores[q - 1]})`);
       }
     }
+  }
+
+  // ---- 6 ตรงกับไฟล์จัดลำดับของส่วนกลาง (คะแนนหลังหัก) ----
+  for (const official of (ranking as { years: { fiscalYear: number; latestQuarter: number; departments: { code: string; yearScore: number | null }[] }[] }).years) {
+    const fy = years.find((y) => y.year === official.fiscalYear);
+    if (!fy) continue;
+    const ov = await getTrackingOverview(admin, (await trackingYear(fy.id))!, 4, { scoreQuarter: official.latestQuarter });
+    let matched = 0;
+    for (const o of official.departments) {
+      const d = ov.departments.find((x) => x.code === o.code);
+      const ok = !!d && close(d.score, o.yearScore, 1.5e-4);
+      if (ok) matched++;
+      check(ok, `ไฟล์จัดลำดับ ${official.fiscalYear} ${o.code}: ไฟล์ ${o.yearScore} ≠ ระบบ ${d?.score}`);
+    }
+    console.log(`ไฟล์จัดลำดับปี ${official.fiscalYear}: คะแนนหลังหักตรงกับระบบ ${matched}/${official.departments.length} ส่วนงาน`);
   }
 
   // ---- 4 สิทธิ์การมองเห็น ----

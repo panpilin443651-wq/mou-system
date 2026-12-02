@@ -5,7 +5,11 @@ import { windowRange } from "@/lib/submission-window";
 import { currentFiscalQuarter } from "@/lib/datetime";
 import {
   latestScoredQuarter,
+  mouDeductionsByYear,
   mouTotalsByYear,
+  netScore,
+  type DeductionItem,
+  type MouTotals,
   roundScore,
   type MouQuarterTotal,
 } from "@/lib/mou-scores";
@@ -164,11 +168,16 @@ export type DepartmentTracking = {
     updatedBy: string | null;
   } | null;
 
-  /** คะแนนรวม MOU (เต็ม 5) ณ scoreQuarter - null = ยังไม่ได้ประเมิน */
+  /** คะแนนผลการดำเนินงาน = คะแนนหลังหักคะแนน (เต็ม 5) ณ scoreQuarter - null = ยังไม่ได้ประเมิน */
   score: number | null;
+  /** คะแนนรวมถ่วงน้ำหนักก่อนหัก ณ scoreQuarter */
+  grossScore: number | null;
+  /** ยอดหักคะแนน ณ scoreQuarter (0 = ไม่มีการหัก) */
+  deduction: number;
+  deductionItems: DeductionItem[];
   /** จำนวนตัวชี้วัดที่มีคะแนน ณ scoreQuarter */
   scoredCount: number;
-  /** คะแนนรวมรายไตรมาส (ช่อง 0 = ไตรมาส 1) */
+  /** คะแนนหลังหักรายไตรมาส (ช่อง 0 = ไตรมาส 1) */
   quarterScores: (number | null)[];
   /** คะแนนปีก่อน ณ ไตรมาสที่ใช้เทียบ - null = ไม่มีข้อมูลปีก่อน */
   prevScore: number | null;
@@ -306,7 +315,7 @@ export async function getTrackingOverview(
   });
   const prevYearRow = allYears.find((y) => y.year === fiscalYear.year - 1) ?? null;
 
-  const [departments, indicators, windows, followUps, totals] = await Promise.all([
+  const [departments, indicators, windows, followUps, grossTotals, deductions] = await Promise.all([
     db.department.findMany({
       where: deptWhere,
       select: {
@@ -359,7 +368,24 @@ export async function getTrackingOverview(
     }),
     // คะแนนทุกปี ใช้ทั้งคะแนนปีนี้ ปีก่อน และกราฟแนวโน้ม
     mouTotalsByYear(allYears.map((y) => y.id)),
+    mouDeductionsByYear(allYears.map((y) => y.id)),
   ]);
+
+  // คะแนนที่ใช้ทุกจุดข้างล่าง (ลำดับ ผ่าน/ไม่ผ่าน เทียบปีก่อน แนวโน้ม) = คะแนนหลังหักคะแนน
+  // แปลงตั้งแต่ตรงนี้ที่เดียว จะได้ไม่มีจุดไหนเผลอใช้คะแนนก่อนหัก
+  const totals: MouTotals = new Map();
+  for (const [yearId, byDept] of grossTotals) {
+    const netByDept = new Map<string, Map<number, { value: number; scored: number }>>();
+    for (const [deptId, byQuarter] of byDept) {
+      const netByQuarter = new Map<number, { value: number; scored: number }>();
+      for (const [q, cell] of byQuarter) {
+        const ded = deductions.get(yearId)?.get(deptId)?.get(q)?.total ?? null;
+        netByQuarter.set(q, { value: netScore(cell.value, ded)!, scored: cell.scored });
+      }
+      netByDept.set(deptId, netByQuarter);
+    }
+    totals.set(yearId, netByDept);
+  }
 
   const visibleIds = new Set(departments.map((d) => d.id));
   const yearTotals = totals.get(fiscalYear.id);
@@ -570,6 +596,9 @@ export async function getTrackingOverview(
       daysLeft,
       followUp,
       score,
+      grossScore: scoreQuarter !== null ? (grossTotals.get(fiscalYear.id)?.get(d.id)?.get(scoreQuarter)?.value ?? null) : null,
+      deduction: (scoreQuarter !== null ? deductions.get(fiscalYear.id)?.get(d.id)?.get(scoreQuarter)?.total : 0) ?? 0,
+      deductionItems: (scoreQuarter !== null ? deductions.get(fiscalYear.id)?.get(d.id)?.get(scoreQuarter)?.items : []) ?? [],
       scoredCount: cell?.scored ?? 0,
       quarterScores: [1, 2, 3, 4].map((q) => {
         const c = deptTotals?.get(q);

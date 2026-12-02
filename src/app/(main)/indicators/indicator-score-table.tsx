@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import type { DepartmentMouScores, MouScoreRow } from "@/lib/mou-scores";
+import { deductionLabel, type DepartmentMouScores, type MouScoreRow } from "@/lib/mou-scores";
 
 // ============================================================================
 // ตารางคะแนนรายตัวชี้วัดของส่วนงานหนึ่ง
@@ -44,6 +44,9 @@ export function IndicatorScoreTable({
   quarters: number[];
 }) {
   const { rows, totals } = scores;
+  const shownDeductions = totals.deductions.filter((d) => quarters.includes(d.quarter));
+  const hasDeductions = shownDeductions.length > 0;
+  const deductionCategories = [...new Set(shownDeductions.flatMap((d) => d.items.map((i) => i.category)))];
 
   // ข้อ + ตัวชี้วัด + น้ำหนัก + (แผน/คะแนน ต่อไตรมาส)
   const columnCount = 3 + quarters.length * 2;
@@ -132,7 +135,7 @@ export function IndicatorScoreTable({
         <tfoot>
           <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
             <td className="px-4 py-2.5" />
-            <td className="px-3 py-2.5">คะแนนรวม</td>
+            <td className="px-3 py-2.5">{hasDeductions ? "คะแนนรวม (ก่อนหัก)" : "คะแนนรวม"}</td>
             <td className="px-3 py-2.5 text-right tabular-nums">{totals.weight}%</td>
             {/* คะแนนรวมถ่วงน้ำหนักของไตรมาส วางใต้คอลัมน์ "คะแนน" ของไตรมาสนั้น */}
             {quarters.map((q) => {
@@ -153,6 +156,50 @@ export function IndicatorScoreTable({
               );
             })}
           </tr>
+          {/* การหักคะแนน แบบเดียวกับใต้ตารางในไฟล์ Excel ของส่วนกลาง แล้วตามด้วยคะแนนหลังหัก
+              (คะแนนหลังหักคือคะแนนผลการดำเนินงานที่ใช้ทุกหน้า - ส่วนกลางยืนยัน 2 ธ.ค. 2569) */}
+          {hasDeductions && (
+            <>
+              {deductionCategories.map((cat) => (
+                <tr key={cat} className="text-red-700">
+                  <td className="px-4 py-1.5" />
+                  <td className="px-3 py-1.5" colSpan={2}>{deductionLabel(cat)}</td>
+                  {quarters.map((q) => {
+                    const item = totals.deductions.find((d) => d.quarter === q)?.items.find((i) => i.category === cat);
+                    return (
+                      <Fragment key={q}>
+                        <td className="border-l border-slate-200" />
+                        <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums" title={item?.note ?? undefined}>
+                          {item ? `−${item.points.toFixed(4)}` : ""}
+                        </td>
+                      </Fragment>
+                    );
+                  })}
+                </tr>
+              ))}
+              <tr className="border-t border-slate-200 bg-brand-50 font-semibold">
+                <td className="px-4 py-2.5" />
+                <td className="px-3 py-2.5" colSpan={2}>คะแนนหลังหักคะแนน</td>
+                {quarters.map((q) => {
+                  const net = totals.net.find((t) => t.quarter === q)?.value ?? null;
+                  return (
+                    <Fragment key={q}>
+                      <td className="border-l border-slate-200" />
+                      <td className="whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums">
+                        {net === null ? (
+                          <Num value={null} />
+                        ) : (
+                          <span className="inline-block rounded bg-brand-700 px-2 py-0.5 text-white">
+                            <Num value={net} digits={3} />
+                          </span>
+                        )}
+                      </td>
+                    </Fragment>
+                  );
+                })}
+              </tr>
+            </>
+          )}
         </tfoot>
       </table>
     </div>
