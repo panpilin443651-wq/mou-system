@@ -99,6 +99,7 @@ model Department {
   users      User[]
   indicators Indicator[]
   exceptions WindowException[]
+  followUps  FollowUp[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -132,6 +133,7 @@ model User {
   uploadedFiles     Attachment[]
   auditLogs         AuditLog[]
   editedMouScores   MouScore[]
+  editedFollowUps   FollowUp[]
   uploadedPlanFiles PlanAttachment[]
   notifications     Notification[]
 
@@ -153,8 +155,15 @@ model FiscalYear {
   /// ปีที่ระบบกำลังใช้งานอยู่ - ควรมีแค่ปีเดียวที่เป็น true
   isActive Boolean @default(false)
 
+  /// เกณฑ์ผ่านการประเมินของปีนี้: คะแนนรวม MOU (เต็ม 5) ตั้งแต่ค่านี้ขึ้นไป = ผ่าน
+  /// ค่าเริ่มต้น 3.000 ตามที่ส่วนกลางกำหนด (2 ธ.ค. 2569) - เปลี่ยนรายปีได้ที่ ตั้งค่าระบบ > ปีบัญชี
+  passScore   Float @default(3)
+  /// เตือน "ใกล้ครบกำหนดส่งรายงาน" เมื่อเหลือเวลาไม่เกินกี่วันก่อนปิดรับผลของไตรมาส
+  dueSoonDays Int   @default(7)
+
   indicators Indicator[]
   windows    SubmissionWindow[]
+  followUps  FollowUp[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -636,6 +645,45 @@ model MouScore {
   /// 1 ตัวชี้วัด มีคะแนนได้ไตรมาสละ 1 ชุดเท่านั้น
   @@unique([indicatorId, quarter])
   @@index([indicatorId])
+}
+
+// ============================================================================
+// การติดตามงานรายส่วนงาน (หน้า "แจ้งเตือนและติดตามงาน")
+// ============================================================================
+
+/// สถานะการติดตามที่ส่วนกลางบันทึกไว้ ต่อส่วนงานหนึ่ง ในไตรมาสหนึ่งของปีบัญชี
+///
+/// รายการแจ้งเตือน (ยังไม่รายงาน / ใกล้ครบกำหนด / เกินกำหนด ...) ระบบคำนวณสดจากข้อมูลจริงทุกครั้ง
+/// ตารางนี้เก็บเฉพาะสิ่งที่คนต้องบันทึกเอง คือ ติดตามไปถึงไหนแล้ว นัดส่งวันไหน และหมายเหตุ
+/// ไม่มีแถว = ยังไม่เคยบันทึกการติดตาม (ถือเป็น "รอติดตาม")
+model FollowUp {
+  id String @id @default(cuid())
+
+  fiscalYearId Int
+  fiscalYear   FiscalYear @relation(fields: [fiscalYearId], references: [id], onDelete: Cascade)
+
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  /// ไตรมาส 1-4
+  quarter Int
+
+  /// PENDING = รอติดตาม · CONTACTED = ติดตามแล้ว รอส่วนงานดำเนินการ · RESOLVED = เสร็จสิ้น
+  /// เก็บเป็นข้อความ (ตรวจค่าด้วย zod ฝั่งเซิร์ฟเวอร์) เพิ่มสถานะภายหลังได้โดยไม่ต้องแก้ enum
+  status String @default("PENDING")
+
+  /// วันที่นัดให้ส่วนงานส่งข้อมูล (สิ้นวันตามเวลาไทย) - null = ใช้วันปิดรับผลของไตรมาส
+  dueAt DateTime?
+  note  String?
+
+  updatedById String?
+  updatedBy   User?   @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([fiscalYearId, departmentId, quarter])
+  @@index([fiscalYearId, quarter])
 }
 
 // ============================================================================
