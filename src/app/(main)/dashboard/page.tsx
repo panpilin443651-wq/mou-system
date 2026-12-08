@@ -66,7 +66,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
 
   const quarter = parseQuarter(sp.q, defaultTrackingQuarter(year.year));
-  const data = await getTrackingOverview(user, year, quarter);
+  // ทุกตัวเลขเป็นของไตรมาสที่เลือก: สถานะการรายงาน คะแนน และการเทียบปีก่อน (ไตรมาสเดียวกัน)
+  const data = await getTrackingOverview(user, year, quarter, { scoreQuarter: quarter });
   const t = data.totals;
   const sq = data.scoreQuarter;
 
@@ -95,10 +96,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       : null;
   const avgDelta = t.averageScore !== null && prevAvg !== null ? Math.round((t.averageScore - prevAvg) * 1000) / 1000 : null;
 
-  // แนวโน้มรายปี: คะแนนเฉลี่ย ณ งวดล่าสุดของแต่ละปี
+  // แนวโน้มรายปี: คะแนนเฉลี่ย ณ ไตรมาสที่เลือกของแต่ละปี
   const yearly = [...new Set(data.trend.map((p) => p.year))].map((y) => {
     const pts = data.trend.filter((p) => p.year === y && p.average !== null);
-    const last = pts.sort((a, b) => b.quarter - a.quarter)[0];
+    const last = pts.find((p) => p.quarter === quarter);
     return { year: y, quarter: last?.quarter ?? null, value: last?.average ?? null };
   });
 
@@ -239,7 +240,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </span>
                 ) : (
                   <span className="text-slate-500">
-                    {sq ? `เต็ม 5 · หลังหักคะแนน ณ ไตรมาส ${sq}` : `ปี ${year.year} ยังไม่มีคะแนน`}
+                    {t.averageScore !== null ? `เต็ม 5 · หลังหักคะแนน ณ ไตรมาส ${sq}` : `ไตรมาส ${quarter} ยังไม่มีคะแนน`}
                     {mine?.rank ? ` · ลำดับที่ ${mine.rank}` : ""}
                   </span>
                 )}
@@ -299,7 +300,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               max={5}
               threshold={year.passScore}
               valueLabel={formatScore(t.averageScore)}
-              unitLabel={sq ? `คะแนน (เต็ม 5) ณ ไตรมาส ${sq}` : "ยังไม่มีคะแนน"}
+              unitLabel={t.averageScore !== null ? `คะแนน (เต็ม 5) ณ ไตรมาส ${sq}` : `ไตรมาส ${quarter} ยังไม่มีคะแนน`}
               ariaLabel={`คะแนนเฉลี่ยรวม ${formatScore(t.averageScore)} จาก 5`}
             />
           </div>
@@ -338,8 +339,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <section className={PANEL}>
           <PanelTitle icon="trend">แนวโน้มผลคะแนนรายปี</PanelTitle>
           <div className="mt-2">
-            {yearly.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน MOU ในระบบ</p>
+            {yearly.every((y) => y.value === null) ? (
+              <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน MOU ของไตรมาส {quarter}</p>
             ) : (
               <>
                 <LineChart
@@ -350,7 +351,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   threshold={{ value: year.passScore, label: `เกณฑ์ผ่าน ${year.passScore.toFixed(2)}` }}
                 />
                 <p className="mt-1 text-center text-xs text-slate-500">
-                  คะแนนเฉลี่ย ณ งวดล่าสุดของแต่ละปี
+                  คะแนนเฉลี่ย ณ ไตรมาส {quarter} ของแต่ละปี
                   {yearly.length === 1 && " · มีคะแนนในระบบปีเดียว ปีต่อไปจะต่อเส้นให้เมื่อมีการประเมิน"}
                 </p>
               </>

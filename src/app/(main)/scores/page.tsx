@@ -159,20 +159,52 @@ export default async function ScoresPage({
         </EmptyState>
       ) : (
         <>
+          {ownOnly ? (
+            // ผู้ใช้ของส่วนงาน: เห็นเฉพาะคะแนน ลำดับ และผลการประเมินของส่วนงานตัวเอง
+            (() => {
+              const me = data.departments[0];
+              return (
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <KpiCard
+                    label={`คะแนนของส่วนงาน ณ ไตรมาส ${sq}`}
+                    value={formatScore(me?.score ?? null)}
+                    hint={me ? `${me.code} · เต็ม 5${me.deduction > 0 ? ` · หักคะแนน ${me.deduction.toFixed(4)}` : ""}` : undefined}
+                    tone="brand"
+                  />
+                  <KpiCard
+                    label="ลำดับของส่วนงาน"
+                    value={me?.rank != null ? `ลำดับที่ ${me.rank}` : "–"}
+                    hint="เทียบกับทุกส่วนงาน"
+                    tone="default"
+                  />
+                  <KpiCard
+                    label="ผ่าน / ไม่ผ่านเกณฑ์"
+                    value={me?.pass === true ? "ผ่านเกณฑ์" : me?.pass === false ? "ไม่ผ่านเกณฑ์" : "ยังไม่ประเมิน"}
+                    hint={`เกณฑ์ผ่าน ≥ ${year.passScore.toFixed(3)}`}
+                    tone={me?.pass === true ? "good" : me?.pass === false ? "bad" : "default"}
+                  />
+                </dl>
+              );
+            })()
+          ) : (
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiCard label="คะแนนเฉลี่ยรวม" value={formatScore(data.totals.averageScore)} hint={`${scored.length} ส่วนงานที่มีคะแนน`} tone="brand" />
             <KpiCard label="สูงสุด" value={formatScore(scored[0]?.score ?? null)} hint={scored[0]?.code} tone="good" />
             <KpiCard label="ต่ำสุด" value={formatScore(scored.at(-1)?.score ?? null)} hint={scored.at(-1)?.code} tone="warn" />
             <KpiCard label="ผ่าน / ไม่ผ่านเกณฑ์" value={`${data.totals.passed} / ${data.totals.failed}`} hint={data.totals.notEvaluated ? `ยังไม่ประเมิน ${data.totals.notEvaluated}` : "ส่วนงาน"} tone={data.totals.failed ? "bad" : "good"} />
           </dl>
+          )}
 
           {/* ---- จัดอันดับ ---- */}
           <section className={CARD}>
             <div className={`${CARD_HEAD} flex flex-wrap items-center justify-between gap-3`}>
               <div>
-                <h2 className="font-semibold">จัดอันดับคะแนนรวม MOU</h2>
-                <p className="mt-0.5 text-sm text-slate-600">เรียงจากมากไปน้อย · เลือกส่วนงาน (สูงสุด {MAX_COMPARE}) แล้วกดเปรียบเทียบ</p>
+                <h2 className="font-semibold">{ownOnly ? "คะแนนรวม MOU ของส่วนงาน" : "จัดอันดับคะแนนรวม MOU"}</h2>
+                <p className="mt-0.5 text-sm text-slate-600">
+                  {ownOnly ? "คะแนนรายไตรมาส เทียบปีก่อน และผลการประเมินของส่วนงานคุณ" : `เรียงจากมากไปน้อย · เลือกส่วนงาน (สูงสุด ${MAX_COMPARE}) แล้วกดเปรียบเทียบ`}
+                </p>
               </div>
+              {!ownOnly && (
               <nav aria-label="กรองผลการประเมิน" className="flex flex-wrap gap-1 text-sm">
                 {(Object.keys(FILTER_LABEL) as Filter[]).map((f) => (
                   <Link key={f} href={href({ filter: f === "all" ? null : f })} aria-current={f === filter ? "page" : undefined}
@@ -181,6 +213,7 @@ export default async function ScoresPage({
                   </Link>
                 ))}
               </nav>
+              )}
             </div>
             <form action="/scores" method="get">
               {chosenSq && <input type="hidden" name="sq" value={chosenSq} />}
