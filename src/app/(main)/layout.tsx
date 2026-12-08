@@ -49,7 +49,8 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       label: isDepartmentRole(user.role) ? "ผลการดำเนินงานของส่วนงาน" : "ติดตามผลรายส่วนงาน",
       show: true,
     },
-    { href: "/scores", label: "ติดตามคะแนน MOU", show: true },
+    // ผู้ใช้ของส่วนงานไม่มีเมนูนี้ (8 ธ.ค. 2569) - ดูคะแนนของตัวเองได้ที่หน้าภาพรวมและผลการดำเนินงานของส่วนงาน
+    { href: "/scores", label: "ติดตามคะแนน MOU", show: !isDepartmentRole(user.role) },
     { href: "/follow-up", label: "แจ้งเตือนและติดตามงาน", show: true },
     { href: "/indicators", label: indicatorsMenuLabel(user), show: menus.indicators },
     // แผน (ขั้นตอนที่ 1) กับรายงานผล (ขั้นตอนที่ 2) แยกเป็นคนละเมนู

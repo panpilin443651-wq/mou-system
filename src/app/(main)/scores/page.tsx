@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { isDepartmentRole } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -54,6 +55,8 @@ export default async function ScoresPage({
   const user = await requireUser();
   const sp = await searchParams;
   const ownOnly = isDepartmentRole(user.role);
+  // ผู้ใช้ของส่วนงานไม่มีหน้านี้แล้ว (8 ธ.ค. 2569) - เปิดลิงก์เก่าเข้ามาให้ไปหน้าภาพรวมแทน
+  if (ownOnly) redirect("/dashboard");
 
   const view = await getViewFiscalYear();
   const year = view ? await trackingYear(view.id) : null;

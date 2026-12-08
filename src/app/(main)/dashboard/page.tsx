@@ -461,8 +461,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <p className="rounded-lg bg-surface/95 px-4 py-3 text-xs text-slate-600 shadow-sm">
         ปีบัญชี {year.year} · คะแนนที่ได้ = คะแนนผลการดำเนินงานหลังหักคะแนน (ผลรวม คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100 แล้วหักตามที่ส่วนกลางกำหนด) คะแนนเต็ม 5
-        {sq ? ` ณ ไตรมาส ${sq}` : ""} · เปรียบเทียบกับปีก่อน ณ ไตรมาสเดียวกัน · ข้อมูล ณ {formatThaiDateTime(new Date())} · กราฟแท่งรายส่วนงานและคะแนนแยกสายบังคับบัญชาอยู่ที่{" "}
-        <Link href="/scores" className="text-brand-ink underline">ติดตามคะแนน MOU</Link>
+        {sq ? ` ณ ไตรมาส ${sq}` : ""} · เปรียบเทียบกับปีก่อน ณ ไตรมาสเดียวกัน · ข้อมูล ณ {formatThaiDateTime(new Date())}
+        {!mine && (
+          <>
+            {" "}· กราฟแท่งรายส่วนงานและคะแนนแยกสายบังคับบัญชาอยู่ที่{" "}
+            <Link href="/scores" className="text-brand-ink underline">ติดตามคะแนน MOU</Link>
+          </>
+        )}
       </p>
     </div>
   );
