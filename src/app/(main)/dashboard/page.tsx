@@ -96,12 +96,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       : null;
   const avgDelta = t.averageScore !== null && prevAvg !== null ? Math.round((t.averageScore - prevAvg) * 1000) / 1000 : null;
 
-  // แนวโน้มรายปี: คะแนนเฉลี่ย ณ ไตรมาสที่เลือกของแต่ละปี
-  const yearly = [...new Set(data.trend.map((p) => p.year))].map((y) => {
-    const pts = data.trend.filter((p) => p.year === y && p.average !== null);
-    const last = pts.find((p) => p.quarter === quarter);
-    return { year: y, quarter: last?.quarter ?? null, value: last?.average ?? null };
-  });
+  // แนวโน้มรายปี: จุดคะแนนเฉลี่ยรายไตรมาส ตั้งแต่ไตรมาส 1 ถึงไตรมาสที่เลือก แยกเส้นตามปีบัญชี
+  // (เลือกไตรมาส 3 = พล็อตไตรมาส 1-3 · ไตรมาสที่ยังไม่มีคะแนนไม่มีจุด)
+  const trendQuarters = Array.from({ length: quarter }, (_, i) => i + 1);
+  const yearly = [...new Set(data.trend.map((p) => p.year))]
+    .sort((a, b) => a - b)
+    .filter((y) => y <= year.year)
+    .slice(-3)
+    .map((y, i) => ({
+      label: `ปีบัญชี ${y}`,
+      values: trendQuarters.map((q) => data.trend.find((p) => p.year === y && p.quarter === q)?.average ?? null),
+      ...SERIES_COLORS[i % SERIES_COLORS.length],
+    }));
+  const hasTrend = yearly.some((s) => s.values.some((v) => v !== null));
 
   // สัดส่วนตามระดับคะแนน
   const scored = data.departments.filter((d) => d.score !== null);
@@ -339,20 +346,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <section className={PANEL}>
           <PanelTitle icon="trend">แนวโน้มผลคะแนนรายปี</PanelTitle>
           <div className="mt-2">
-            {yearly.every((y) => y.value === null) ? (
-              <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน MOU ของไตรมาส {quarter}</p>
+            {!hasTrend ? (
+              <p className="py-10 text-center text-sm text-slate-500">ยังไม่มีคะแนน MOU ถึงไตรมาส {quarter}</p>
             ) : (
               <>
                 <LineChart
-                  ariaLabel="คะแนนเฉลี่ยรวมหลังหักคะแนน แยกตามปีบัญชี"
-                  xLabels={yearly.map((y) => String(y.year))}
-                  series={[{ label: "คะแนนเฉลี่ย", values: yearly.map((y) => y.value), ...SERIES_COLORS[0] }]}
+                  ariaLabel={`คะแนนเฉลี่ยหลังหักคะแนน ไตรมาส 1 ถึง ${quarter} แยกตามปีบัญชี`}
+                  xLabels={trendQuarters.map((q) => `ไตรมาส ${q}`)}
+                  series={yearly}
                   compact
                   threshold={{ value: year.passScore, label: `เกณฑ์ผ่าน ${year.passScore.toFixed(2)}` }}
                 />
                 <p className="mt-1 text-center text-xs text-slate-500">
-                  คะแนนเฉลี่ย ณ ไตรมาส {quarter} ของแต่ละปี
-                  {yearly.length === 1 && " · มีคะแนนในระบบปีเดียว ปีต่อไปจะต่อเส้นให้เมื่อมีการประเมิน"}
+                  {yearly.length === 1 && `${yearly[0].label} · `}คะแนนเฉลี่ยรายไตรมาส ตั้งแต่ไตรมาส 1 ถึงไตรมาส {quarter} · ไตรมาสที่ยังไม่มีคะแนนจะไม่มีจุด
                 </p>
               </>
             )}
