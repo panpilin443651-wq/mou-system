@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { canViewDashboard, homePath } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { canViewDashboard, homePath, isDepartmentRole } from "@/lib/permissions";
 import { getViewFiscalYear } from "@/lib/view-year";
 import { deductionLabel } from "@/lib/mou-scores";
 import { formatThaiDateTime } from "@/lib/datetime";
@@ -26,7 +25,6 @@ import {
   scoreBandIndex,
 } from "@/components/charts";
 import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
-import { YearPicker } from "../year-picker";
 import { DashboardTable, type DashboardRow } from "./dashboard-table";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +55,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const view = await getViewFiscalYear();
   const year = view ? await trackingYear(view.id) : null;
-  const years = await db.fiscalYear.findMany({ select: { year: true, isActive: true }, orderBy: { year: "desc" } });
 
   if (!year) {
     return (
@@ -73,6 +70,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const t = data.totals;
   const sq = data.scoreQuarter;
 
+  // ผู้ใช้ของส่วนงาน (ผู้รายงาน/หัวหน้า) - getTrackingOverview กรองมาให้เหลือส่วนงานตัวเองแล้ว
+  // หน้านี้จึงแสดงตัวเลขระดับตัวชี้วัดของส่วนงานนั้นแทนการนับจำนวนส่วนงาน
+  const own = isDepartmentRole(user.role);
+  const mine = own ? (data.departments[0] ?? null) : null;
+  if (own && !mine) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-xl font-bold sm:text-2xl">แดชบอร์ดติดตามการรายงานผลการดำเนินงาน</h1>
+        <EmptyState title="บัญชีนี้ยังไม่ได้ผูกกับส่วนงาน">ติดต่อส่วนกลางเพื่อกำหนดส่วนงานที่สังกัด</EmptyState>
+      </div>
+    );
+  }
+  const minePending = mine ? mine.draftCount + mine.missingCount : 0;
   // ---- ตัวเลขการ์ด ----
   const counted = data.departments.filter((d) => d.state !== "NO_INDICATORS").length;
   const pct = (n: number) => (counted === 0 ? 0 : Math.round((n / counted) * 10000) / 100);
@@ -132,11 +142,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="min-w-0">
           <h1 className="text-xl font-bold leading-snug sm:text-2xl">แดชบอร์ดติดตามการรายงานผลการดำเนินงาน</h1>
           <p className="mt-0.5 text-base font-semibold leading-snug text-brand-ink sm:text-lg">
-            และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน จำนวน {t.departments} ส่วนงาน
+            {mine
+              ? `และติดตามผลคะแนนตามบันทึกข้อตกลงของ ${mine.code} ${mine.name}`
+              : `และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน จำนวน ${t.departments} ส่วนงาน`}
           </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-surface px-3 py-2 shadow-sm">
-          <YearPicker years={years} current={year.year} />
         </div>
       </div>
 
@@ -159,6 +168,31 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       {/* ---- แถว 1: การ์ด ---- */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {mine ? (
+          <>
+            <StatCard icon="doc" tone="blue" label="ตัวชี้วัดทั้งหมด" value={mine.indicatorCount} unit="ตัวชี้วัด" hint={`ไตรมาส ${quarter} · ${REPORT_STATE_META[mine.state].label}`} href="/indicators" />
+            <StatCard
+              icon="check"
+              tone="green"
+              label="ส่งผลแล้ว"
+              value={mine.submittedCount}
+              unit="ตัวชี้วัด"
+              pill={`${mine.submittedPct.toFixed(2)}%`}
+              bar={mine.submittedPct}
+              href="/reports"
+            />
+            <StatCard
+              icon="clock"
+              tone="orange"
+              label="ยังไม่ส่งผล"
+              value={minePending}
+              unit="ตัวชี้วัด"
+              hint={`บันทึกร่าง ${mine.draftCount} · ยังไม่มีข้อมูล ${mine.missingCount}${mine.returnedCount ? ` · ถูกตีกลับ ${mine.returnedCount}` : ""}`}
+              href="/reports"
+            />
+          </>
+        ) : (
+          <>
         <StatCard icon="doc" tone="blue" label="จำนวนส่วนงานทั้งหมด" value={t.departments} unit="ส่วนงาน" hint={`${t.indicatorCount.toLocaleString("th-TH")} ตัวชี้วัด`} href="/departments" />
         <StatCard
           icon="check"
@@ -180,11 +214,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           bar={pct(t.inProgress)}
           href={`/departments?q=${quarter}&status=IN_PROGRESS`}
         />
+          </>
+        )}
         <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-sm">
           <div className="flex items-start gap-3">
             <Icon name="star" tone="purple" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">คะแนนเฉลี่ยรวม</p>
+              <p className="text-sm font-semibold">{mine ? "คะแนนของส่วนงาน" : "คะแนนเฉลี่ยรวม"}</p>
               <div className="mt-1 flex items-end justify-between gap-2">
                 <p className="flex items-baseline gap-1.5">
                   <span className="text-3xl font-bold tabular-nums">{formatScore(t.averageScore)}</span>
@@ -202,7 +238,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {Math.abs(avgDelta).toFixed(3)} <span className="font-normal text-slate-500">จากปีก่อน</span>
                   </span>
                 ) : (
-                  <span className="text-slate-500">{sq ? `เต็ม 5 · หลังหักคะแนน ณ ไตรมาส ${sq}` : `ปี ${year.year} ยังไม่มีคะแนน`}</span>
+                  <span className="text-slate-500">
+                    {sq ? `เต็ม 5 · หลังหักคะแนน ณ ไตรมาส ${sq}` : `ปี ${year.year} ยังไม่มีคะแนน`}
+                    {mine?.rank ? ` · ลำดับที่ ${mine.rank}` : ""}
+                  </span>
                 )}
               </p>
             </div>
@@ -215,6 +254,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <section className={PANEL}>
           <PanelTitle icon="bars">ภาพรวมการรายงานผล ไตรมาส {quarter}</PanelTitle>
           <div className="mt-4">
+            {mine ? (
+              <>
+                <DonutChart
+                  ariaLabel={`สถานะการส่งผลรายตัวชี้วัด ไตรมาส ${quarter}`}
+                  centerValue={`${mine.submittedPct.toFixed(2)}%`}
+                  centerLabel="ส่งผลแล้ว"
+                  segments={[
+                    { label: "ส่งผลแล้ว", value: mine.submittedCount, fill: REPORT_STATE_META.REPORTED.fill, dot: REPORT_STATE_META.REPORTED.dot },
+                    { label: "บันทึกร่าง", value: mine.draftCount, fill: REPORT_STATE_META.IN_PROGRESS.fill, dot: REPORT_STATE_META.IN_PROGRESS.dot },
+                    {
+                      label: mine.state === "OVERDUE" ? "ยังไม่มีข้อมูล (เกินกำหนด)" : "ยังไม่มีข้อมูล",
+                      value: mine.missingCount,
+                      fill: REPORT_STATE_META[mine.state === "OVERDUE" ? "OVERDUE" : "NOT_REPORTED"].fill,
+                      dot: REPORT_STATE_META[mine.state === "OVERDUE" ? "OVERDUE" : "NOT_REPORTED"].dot,
+                    },
+                  ]}
+                />
+                <p className="mt-3 text-center text-sm text-slate-600">
+                  สถานะส่วนงาน: <strong>{REPORT_STATE_META[mine.state].label}</strong> · หน่วยนับ = ตัวชี้วัด
+                </p>
+              </>
+            ) : (
             <DonutChart
               ariaLabel={`สถานะการรายงานผลไตรมาส ${quarter}`}
               centerValue={`${pct(t.reported).toFixed(2)}%`}
@@ -226,6 +287,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 { label: `เกินกำหนด`, value: t.overdue, fill: REPORT_STATE_META.OVERDUE.fill, dot: REPORT_STATE_META.OVERDUE.dot },
               ]}
             />
+            )}
           </div>
         </section>
 
@@ -248,13 +310,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {Math.abs(avgDelta).toFixed(3)} จากปีก่อนหน้า
               </span>
             )}
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">ผ่านเกณฑ์ {t.passed}</span>
-            <span className="rounded-full bg-red-50 px-3 py-1 text-red-800">ไม่ผ่าน {t.failed}</span>
+            {mine ? (
+              <>
+                {mine.pass !== null && (
+                  <span className={`rounded-full px-3 py-1 ${mine.pass ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
+                    {mine.pass ? "ผ่านเกณฑ์" : "ไม่ผ่านเกณฑ์"}
+                  </span>
+                )}
+                {mine.rank !== null && <span className="rounded-full bg-violet-50 px-3 py-1 text-violet-800">ลำดับที่ {mine.rank}</span>}
+                {mine.deduction > 0 && <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-900">หักคะแนน {mine.deduction.toFixed(4)}</span>}
+              </>
+            ) : (
+              <>
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">ผ่านเกณฑ์ {t.passed}</span>
+                <span className="rounded-full bg-red-50 px-3 py-1 text-red-800">ไม่ผ่าน {t.failed}</span>
+              </>
+            )}
           </div>
           <p className="mt-2 text-center text-xs text-slate-500">
             เกณฑ์ผ่าน ≥ {year.passScore.toFixed(3)} (ขีดแดง)
-            {t.comparable > 0 && ` · เทียบปีก่อน ดีขึ้น ${t.improved} · ลดลง ${t.declined} ส่วนงาน`}
-            {t.notEvaluated > 0 && ` · ยังไม่ประเมิน ${t.notEvaluated}`}
+            {!mine && t.comparable > 0 && ` · เทียบปีก่อน ดีขึ้น ${t.improved} · ลดลง ${t.declined} ส่วนงาน`}
+            {!mine && t.notEvaluated > 0 && ` · ยังไม่ประเมิน ${t.notEvaluated}`}
+            {mine && mine.score === null && " · ยังไม่ได้ประเมิน"}
           </p>
         </section>
 
@@ -282,7 +359,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </section>
       </div>
 
-      {/* ---- แถว 3 ---- */}
+      {/* ---- แถว 3 (เทียบระหว่างส่วนงาน จึงไม่แสดงให้ผู้ใช้ของส่วนงานที่เห็นหน่วยเดียว) ---- */}
+      {!mine && (
       <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
         <section className={PANEL}>
           <PanelTitle icon="pie">สัดส่วนผลคะแนนตามระดับคะแนน</PanelTitle>
@@ -369,6 +447,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </p>
         </section>
       </div>
+      )}
 
       {/* ---- แถว 4 ---- */}
       <DashboardTable rows={tableRows} quarter={quarter} exportHref={`/api/export/summary?q=${quarter}`} />

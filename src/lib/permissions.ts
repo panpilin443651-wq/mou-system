@@ -10,7 +10,7 @@ import type { Role } from "@prisma/client";
 // กฎที่ยืนยันแล้ว:
 //   ADMIN      = ส่วนกลาง ทำได้ทุกอย่าง สร้าง/แก้ตัวชี้วัดให้ทุกส่วนงาน
 //   DEPT_USER  = ผู้รายงาน เห็นเฉพาะคะแนนและรายงานผลการดำเนินงานของส่วนงานตัวเอง
-//                (ไม่เห็นหน้าภาพรวม) แก้ตัวชี้วัดไม่ได้ กรอกแผน/ผลและบันทึกร่างได้ แต่กดส่งไม่ได้
+//                (หน้าภาพรวมแสดงเฉพาะส่วนงานตัวเอง) แก้ตัวชี้วัดไม่ได้ กรอกแผน/ผลและบันทึกร่างได้ แต่กดส่งไม่ได้
 //   DEPT_HEAD  = หัวหน้าส่วนงาน/หัวหน้าหน่วยงานที่ไม่สังกัดส่วนงาน เห็นและแก้ได้เหมือน DEPT_USER
 //                และเป็นผู้กดส่งแผน/ส่งผล รับแจ้งเตือนเมื่อส่วนกลางตีกลับ
 //   EXECUTIVE  = ดูได้ทุกส่วนงาน แต่แก้ไขอะไรไม่ได้เลย
@@ -138,16 +138,16 @@ export function departmentScope(actor: Actor): { departmentId?: string } {
 /**
  * เข้าหน้าภาพรวม (และดาวน์โหลด Excel สรุปภาพรวม) ได้หรือไม่
  *
- * ผู้รับผิดชอบส่วนงานไม่เห็นหน้าภาพรวม เห็นแค่คะแนนและรายงานผลของส่วนงานตัวเอง
- * หน้าที่ตอบ false ต้อง redirect ไปหน้า homePath แทน
+ * ทุกสิทธิ์เข้าได้ (8 ธ.ค. 2569) - ผู้ใช้ของส่วนงาน (ผู้รายงาน/หัวหน้า) เห็นเฉพาะส่วนงานตัวเอง
+ * การกรองทำที่คำถามฐานข้อมูล (lib/tracking.ts, lib/dashboard.ts) ไม่ใช่ที่หน้าเว็บ
  */
 export function canViewDashboard(actor: Actor): boolean {
-  return actor.role === "ADMIN" || actor.role === "EXECUTIVE";
+  return actor.role === "ADMIN" || actor.role === "EXECUTIVE" || isDepartmentRole(actor.role);
 }
 
-/** หน้าแรกหลัง login ของ role นี้ */
+/** หน้าแรกหลัง login ของ role นี้ - ผู้ใช้ของส่วนงานยังเริ่มที่หน้ารายงานผลเหมือนเดิม */
 export function homePath(actor: Actor): string {
-  return canViewDashboard(actor) ? "/dashboard" : "/reports";
+  return actor.role === "ADMIN" || actor.role === "EXECUTIVE" ? "/dashboard" : "/reports";
 }
 
 /**

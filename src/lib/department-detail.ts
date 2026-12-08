@@ -114,7 +114,8 @@ export async function getDepartmentDetail(
   });
   if (!department) return null;
 
-  const overview = await getTrackingOverview(actor, year, quarter, { onlyDepartmentId: departmentId });
+  // ทุกส่วนของหน้ารายละเอียดเป็นของไตรมาสที่เลือก (คะแนน การหัก การเทียบปีก่อน ไฟล์ และประวัติ)
+  const overview = await getTrackingOverview(actor, year, quarter, { onlyDepartmentId: departmentId, scoreQuarter: quarter });
   const row = overview.departments[0];
   if (!row) return null;
 
@@ -183,6 +184,7 @@ export async function getDepartmentDetail(
 
     let evidenceCount = 0;
     for (const rep of ind.reports) {
+      if (rep.quarter !== quarter) continue;
       for (const f of rep.attachments) {
         evidenceCount++;
         evidence.push({
@@ -306,7 +308,10 @@ export async function getDepartmentDetail(
     history.filter((h) => h.action === "REPORT_SUBMIT").map((h) => `${h.indicatorCode}|${h.quarter}`)
   );
   const merged = history.filter(
-    (h) => h.action !== "REPORT_SUBMITTED_STATE" || !fromLog.has(`${h.indicatorCode}|${h.quarter}`)
+    (h) =>
+      // รายการที่ระบุไตรมาส เก็บเฉพาะของไตรมาสที่เลือก (แผนดำเนินงาน/ตัวชี้วัดไม่มีไตรมาส ใช้ร่วมทั้งปี จึงเก็บไว้)
+      (h.quarter === null || h.quarter === quarter) &&
+      (h.action !== "REPORT_SUBMITTED_STATE" || !fromLog.has(`${h.indicatorCode}|${h.quarter}`))
   );
   merged.sort((a, b) => b.at.getTime() - a.at.getTime());
 

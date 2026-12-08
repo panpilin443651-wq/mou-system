@@ -150,46 +150,39 @@ export default async function DepartmentDetailPage({
       {/* ---- คะแนนรายไตรมาส เทียบปีก่อน ---- */}
       <section className={CARD}>
         <div className={CARD_HEAD}>
-          <h2 className="font-semibold">คะแนนผลการดำเนินงาน (หลังหักคะแนน) รายไตรมาส เทียบปีก่อน</h2>
+          <h2 className="font-semibold">คะแนนผลการดำเนินงาน (หลังหักคะแนน) ไตรมาส {quarter} เทียบปีก่อน</h2>
         </div>
         <div className={`${CARD_BODY} overflow-x-auto`}>
-          <table className="w-full min-w-[32rem] text-sm">
+          <table className="w-full min-w-[20rem] text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600">
                 <th className="py-2 text-left font-medium">ปีบัญชี</th>
-                {[1, 2, 3, 4].map((q) => (
-                  <th key={q} className="py-2 text-right font-medium">ไตรมาส {q}</th>
-                ))}
+                <th className="py-2 text-right font-medium">ไตรมาส {quarter}</th>
               </tr>
             </thead>
             <tbody>
               <tr className="border-b border-slate-100">
                 <td className="py-2 font-semibold">{year.year}</td>
-                {row.quarterScores.map((v, i) => (
-                  <td key={i} className="py-2 text-right font-semibold tabular-nums">{formatScore(v)}</td>
-                ))}
+                <td className="py-2 text-right font-semibold tabular-nums">{formatScore(row.quarterScores[quarter - 1])}</td>
               </tr>
               {detail.prevQuarterScores && overview.prevYear && (
                 <tr className="border-b border-slate-100 text-slate-600">
                   <td className="py-2">{overview.prevYear.year}</td>
-                  {detail.prevQuarterScores.map((v, i) => (
-                    <td key={i} className="py-2 text-right tabular-nums">{formatScore(v)}</td>
-                  ))}
+                  <td className="py-2 text-right tabular-nums">{formatScore(detail.prevQuarterScores[quarter - 1])}</td>
                 </tr>
               )}
-              {detail.prevQuarterScores && (
-                <tr className="text-xs">
-                  <td className="py-2 text-slate-500">ผลต่าง</td>
-                  {row.quarterScores.map((v, i) => {
-                    const p = detail.prevQuarterScores![i];
-                    return (
-                      <td key={i} className="py-2 text-right">
-                        <DeltaText delta={v !== null && p !== null ? Math.round((v - p) * 10000) / 10000 : null} />
-                      </td>
-                    );
-                  })}
-                </tr>
-              )}
+              {detail.prevQuarterScores && (() => {
+                const v = row.quarterScores[quarter - 1];
+                const p = detail.prevQuarterScores[quarter - 1];
+                return (
+                  <tr className="text-xs">
+                    <td className="py-2 text-slate-500">ผลต่าง</td>
+                    <td className="py-2 text-right">
+                      <DeltaText delta={v !== null && p !== null ? Math.round((v - p) * 10000) / 10000 : null} />
+                    </td>
+                  </tr>
+                );
+              })()}
             </tbody>
           </table>
         </div>
@@ -306,7 +299,7 @@ export default async function DepartmentDetailPage({
       </section>
 
       {/* ---- การหักคะแนน: ส่วนกลางแก้ได้ ---- */}
-      {canManageMouScores(user) && sq !== null && (
+      {canManageMouScores(user) && sq !== null && row.grossScore !== null && (
         <section className={CARD}>
           <div className={CARD_HEAD}>
             <h2 className="font-semibold">การหักคะแนน ณ ไตรมาส {sq}</h2>
@@ -331,7 +324,7 @@ export default async function DepartmentDetailPage({
         <section className={CARD}>
           <div className={CARD_HEAD}>
             <h2 className="font-semibold">เอกสารหลักฐานประกอบการรายงาน</h2>
-            <p className="mt-0.5 text-sm text-slate-600">ทุกไตรมาสของปีบัญชี {year.year} · {detail.evidence.length} ไฟล์</p>
+            <p className="mt-0.5 text-sm text-slate-600">ผลไตรมาส {quarter} และแผนดำเนินงาน ปีบัญชี {year.year} · {detail.evidence.length} ไฟล์</p>
           </div>
           {detail.evidence.length === 0 ? (
             <p className={`${CARD_BODY} text-sm text-slate-600`}>ยังไม่มีไฟล์หลักฐาน</p>
@@ -356,7 +349,7 @@ export default async function DepartmentDetailPage({
         <section className={CARD}>
           <div className={CARD_HEAD}>
             <h2 className="font-semibold">ประวัติการส่งรายงานและการแก้ไขข้อมูล</h2>
-            <p className="mt-0.5 text-sm text-slate-600">ล่าสุดอยู่บนสุด · จากบันทึกการใช้งานของระบบ</p>
+            <p className="mt-0.5 text-sm text-slate-600">เฉพาะไตรมาส {quarter} และรายการที่ใช้ทั้งปี · ล่าสุดอยู่บนสุด</p>
           </div>
           {detail.history.length === 0 ? (
             <p className={`${CARD_BODY} text-sm text-slate-600`}>ยังไม่มีประวัติ</p>

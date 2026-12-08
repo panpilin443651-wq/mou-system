@@ -41,7 +41,7 @@ function styleHeader(row: ExcelJS.Row) {
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("กรุณาเข้าสู่ระบบ", { status: 401 });
-  // ไฟล์นี้คือข้อมูลหน้าภาพรวม ผู้รับผิดชอบส่วนงานเข้าหน้านั้นไม่ได้ จึงดาวน์โหลดไม่ได้ด้วย
+  // ไฟล์นี้คือข้อมูลหน้าภาพรวม - ผู้ใช้ของส่วนงานได้เฉพาะข้อมูลส่วนงานตัวเอง (กรองที่คำถามฐานข้อมูล)
   if (!canViewDashboard(user)) return new Response("ไม่มีสิทธิ์", { status: 403 });
 
   const url = new URL(request.url);

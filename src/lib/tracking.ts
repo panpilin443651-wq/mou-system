@@ -400,7 +400,8 @@ export async function getTrackingOverview(
     const hasSame =
       scoreQuarter !== null &&
       [...prevTotals.values()].some((m) => m.has(scoreQuarter));
-    prevQuarter = hasSame ? scoreQuarter : latestPrev;
+    // ระบุไตรมาสมาเอง (เลือกดูรายไตรมาส) = เทียบไตรมาสเดียวกันเท่านั้น ไม่ข้ามไปไตรมาสอื่น
+    prevQuarter = hasSame ? scoreQuarter : opts.scoreQuarter !== undefined ? null : latestPrev;
   }
 
   const range = windowRange(fiscalYear.year, quarter, windows);

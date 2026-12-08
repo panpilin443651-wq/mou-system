@@ -45,7 +45,8 @@ export default async function DepartmentsPage({
   }
 
   const quarter = parseQuarter(sp.q, defaultTrackingQuarter(year.year));
-  const data = await getTrackingOverview(user, year, quarter);
+  // ทุกตัวเลขในหน้านี้เป็นของไตรมาสที่เลือก: สถานะการรายงาน คะแนน MOU และการเทียบปีก่อน (ไตรมาสเดียวกัน)
+  const data = await getTrackingOverview(user, year, quarter, { scoreQuarter: quarter });
 
   const rows: TableRow[] = data.departments.map((d) => {
     const meta = REPORT_STATE_META[d.state];
@@ -92,8 +93,8 @@ export default async function DepartmentsPage({
         <div>
           <h1 className="text-xl font-bold sm:text-2xl">ติดตามผลรายส่วนงาน</h1>
           <p className="mt-1 text-sm text-slate-600">
-            ปีบัญชี {year.year} · สถานะการรายงานไตรมาส {quarter} ·
-            {data.scoreQuarter ? ` คะแนน MOU ณ ไตรมาส ${data.scoreQuarter}` : " ยังไม่มีคะแนน MOU ของปีนี้"}
+            ปีบัญชี {year.year} · ข้อมูลไตรมาส {quarter} (สถานะการรายงานและคะแนน MOU)
+            {data.departments.every((d) => d.score === null) && ` · ไตรมาส ${quarter} ยังไม่มีคะแนน MOU`}
             {data.prevYear?.quarter && ` · เทียบปี ${data.prevYear.year} ไตรมาส ${data.prevYear.quarter}`} · เปลี่ยนปีบัญชีได้จากแถบด้านบน
           </p>
         </div>
