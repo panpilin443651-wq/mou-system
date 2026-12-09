@@ -12,8 +12,10 @@ import { createServerClient } from "@supabase/ssr";
 // ============================================================================
 
 export async function middleware(request: NextRequest) {
-  // webhook ของ LINE ไม่มีคุกกี้ผู้ใช้ ไม่ต้องต่ออายุ session (ตอบ LINE ให้เร็วที่สุด)
-  if (request.nextUrl.pathname.startsWith("/api/line/")) return NextResponse.next({ request });
+  // webhook ของ LINE และ Vercel Cron ไม่มีคุกกี้ผู้ใช้ ไม่ต้องต่ออายุ session (ตอบ LINE ให้เร็วที่สุด)
+  if (request.nextUrl.pathname.startsWith("/api/line/") || request.nextUrl.pathname.startsWith("/api/cron/")) {
+    return NextResponse.next({ request });
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

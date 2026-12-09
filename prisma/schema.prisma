@@ -586,12 +586,45 @@ model SubmissionWindow {
   /// false = ใช้ช่วง 3 เดือนของไตรมาส (fiscalQuarterRange) ตามเดิม ไม่สน openAt/closeAt ที่เก็บไว้
   isCustom Boolean @default(false)
 
-  exceptions WindowException[]
+  // แจ้งเตือนอัตโนมัติของไตรมาสนี้ (ส่งเข้ากระดิ่ง + LINE ทุกวัน 08:30 น. ผ่าน /api/cron/reminders)
+  /// แจ้งทุกส่วนงานเมื่อเปิดรอบรายงานไตรมาส
+  remindOpen       Boolean @default(true)
+  /// เตือนส่วนงานที่ยังส่งผลไม่ครบ ก่อนปิดรับผลกี่วัน เช่น [7, 1] - ว่าง = ไม่เตือน
+  remindBeforeDays Int[]   @default([7, 1])
+  /// แจ้งส่วนงานที่ยังส่งผลไม่ครบเมื่อเลยวันปิดรับผล และสรุปรายชื่อให้ส่วนกลาง
+  remindOverdue    Boolean @default(true)
+  /// (ใช้กับไตรมาส 1) เตือนส่วนงานที่ยังไม่ส่งแผนการดำเนินงาน พร้อมกับแจ้งเปิดรอบและเตือนก่อนปิด
+  remindPlan       Boolean @default(true)
+
+  exceptions   WindowException[]
+  reminderLogs ReminderLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([fiscalYearId, quarter])
+}
+
+/// ประวัติการส่งแจ้งเตือนอัตโนมัติ - กันส่งซ้ำ (แต่ละแบบส่งครั้งเดียวต่อไตรมาสต่อผู้รับ)
+///
+/// kind: OPEN · BEFORE_<วัน> · OVERDUE · PLAN_OPEN · PLAN_BEFORE_<วัน> · OVERDUE_SUMMARY
+/// target: "all" (แจ้งทุกส่วนงานครั้งเดียว) · "dept:<id>" · "admins"
+/// recipients = 0 และ detail.skipped = แบบที่ข้ามไป (เช่น เตือน 7 วันตอนเหลือ 1 วันแล้ว)
+model ReminderLog {
+  id String @id @default(cuid())
+
+  windowId String
+  window   SubmissionWindow @relation(fields: [windowId], references: [id], onDelete: Cascade)
+
+  kind       String
+  target     String
+  recipients Int    @default(0)
+  detail     Json?
+
+  sentAt DateTime @default(now())
+
+  @@unique([windowId, kind, target])
+  @@index([windowId])
 }
 
 /// การขยายเวลาเฉพาะส่วนงาน (กรณีขอผ่อนผัน)

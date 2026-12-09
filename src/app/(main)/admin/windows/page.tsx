@@ -15,6 +15,9 @@ import {
   type FormState,
 } from "@/actions/windows";
 import { WindowCard, type Exception } from "./window-card";
+import { ReminderCard, RunRemindersButton, type ReminderLogRow } from "./reminder-card";
+import { runRemindersNowAction, updateReminderSettingsAction } from "@/actions/reminders";
+import { REMINDER_KIND_LABEL } from "@/lib/reminders";
 import { windowRange } from "@/lib/submission-window";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +52,7 @@ export default async function WindowsPage({
               include: { department: { select: { code: true, name: true } } },
               orderBy: { department: { sortOrder: "asc" } },
             },
+            reminderLogs: { orderBy: { sentAt: "desc" }, take: 100 },
           },
         })
       : Promise.resolve([]),
@@ -60,6 +64,7 @@ export default async function WindowsPage({
   ]);
 
   const now = new Date();
+  const deptCode = new Map(departments.map((d) => [d.id, d.code]));
 
   return (
     <div className="space-y-5">
@@ -99,6 +104,8 @@ export default async function WindowsPage({
           ))}
         </nav>
       )}
+
+      {selectedYear?.isActive && <RunRemindersButton action={runRemindersNowAction} />}
 
       {selectedYear === null ? (
         <p className="rounded-xl border border-slate-200 bg-surface p-6 text-sm text-slate-600">
@@ -146,9 +153,17 @@ export default async function WindowsPage({
             removeActions[e.id] = removeExceptionAction.bind(null, e.id);
           }
 
+          const logs: ReminderLogRow[] = w.reminderLogs.map((l) => ({
+              id: l.id,
+              label: REMINDER_KIND_LABEL(l.kind),
+              target: l.target === "admins" ? "ส่วนกลาง" : l.target.startsWith("dept:") ? (deptCode.get(l.target.slice(5)) ?? "-") : l.target,
+              recipients: l.recipients,
+              sentAtLabel: formatThaiDateTime(l.sentAt),
+            }));
+
           return (
+            <div key={w.id} className="space-y-3">
             <WindowCard
-              key={w.id}
               quarter={w.quarter}
               months={QUARTER_MONTHS[w.quarter]}
               statusLabel={statusLabel}
@@ -166,6 +181,13 @@ export default async function WindowsPage({
               addExceptionAction={addExceptionAction.bind(null, w.id)}
               removeActions={removeActions}
             />
+            <ReminderCard
+              quarter={w.quarter}
+              settings={{ remindOpen: w.remindOpen, remindBeforeDays: w.remindBeforeDays, remindOverdue: w.remindOverdue, remindPlan: w.remindPlan }}
+              logs={logs}
+              action={updateReminderSettingsAction.bind(null, w.id)}
+            />
+            </div>
           );
         })
       )}
