@@ -29,6 +29,7 @@ function parseUserForm(formData: FormData) {
   return userSchema.safeParse({
     email: formData.get("email") ?? "",
     name: formData.get("name") ?? "",
+    employeeCode: formData.get("employeeCode") ?? "",
     role: formData.get("role") ?? "DEPT_USER",
     departmentId: formData.get("departmentId") ?? "",
     isActive: formData.get("isActive") ?? "true",
@@ -46,6 +47,12 @@ async function departmentExists(departmentId: string | null): Promise<boolean> {
     select: { id: true },
   });
   return Boolean(found);
+}
+
+/** รหัสพนักงานนี้ถูกบัญชีอื่นใช้แล้วหรือไม่ (ไม่นับบัญชี exceptId) */
+async function employeeCodeTaken(code: string, exceptId?: string): Promise<boolean> {
+  const found = await db.user.findUnique({ where: { employeeCode: code }, select: { id: true } });
+  return Boolean(found && found.id !== exceptId);
 }
 
 /** จำนวน ADMIN ที่ยังเปิดใช้งานอยู่ ไม่นับคนที่ระบุใน exceptId */
@@ -81,6 +88,9 @@ export async function createUserAction(
   if (await db.user.findUnique({ where: { email: input.email }, select: { id: true } })) {
     return { error: `อีเมล "${input.email}" ถูกใช้ไปแล้ว` };
   }
+  if (input.employeeCode && (await employeeCodeTaken(input.employeeCode))) {
+    return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
+  }
 
   // สร้างบัญชีใน Supabase ก่อน (เก็บรหัสผ่าน) แล้วค่อยสร้างในตาราง User (เก็บสิทธิ์)
   // email_confirm: true = ไม่ต้องให้ผู้ใช้กดยืนยันอีเมล เพราะส่วนกลางเป็นคนสร้างให้เอง
@@ -107,6 +117,7 @@ export async function createUserAction(
         authId: authData.user.id,
         email: input.email,
         name: input.name,
+        employeeCode: input.employeeCode,
         role: input.role,
         // ADMIN และ EXECUTIVE ดูได้ทุกส่วนงานอยู่แล้ว จึงไม่ผูกสังกัด
         departmentId: isDepartmentRole(input.role) ? input.departmentId : null,
@@ -118,7 +129,7 @@ export async function createUserAction(
     // สร้างในตาราง User ไม่ได้ ลบบัญชีใน Supabase ทิ้ง ไม่ให้เหลือบัญชีที่ไม่มีเจ้าของ
     await admin.auth.admin.deleteUser(authData.user.id).catch(() => {});
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: `อีเมล "${input.email}" ถูกใช้ไปแล้ว` };
+      return { error: "อีเมลหรือรหัสพนักงานซ้ำกับบัญชีอื่น" };
     }
     throw error;
   }
@@ -129,7 +140,7 @@ export async function createUserAction(
     action: "USER_CREATE",
     entity: "User",
     entityId: newId,
-    detail: { email: input.email, name: input.name, role: input.role },
+    detail: { email: input.email, name: input.name, employeeCode: input.employeeCode, role: input.role },
   });
 
   revalidatePath("/admin/users");
@@ -172,6 +183,10 @@ export async function updateUserAction(
 
   const departmentId = isDepartmentRole(input.role) ? input.departmentId : null;
 
+  if (input.employeeCode && (await employeeCodeTaken(input.employeeCode, userId))) {
+    return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
+  }
+
   // เปลี่ยนอีเมล ต้องเปลี่ยนที่ Supabase ด้วย เพราะผู้ใช้ login ด้วยอีเมลที่อยู่ใน Supabase
   if (input.email !== existing.email) {
     const taken = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
@@ -200,6 +215,7 @@ export async function updateUserAction(
       data: {
         email: input.email,
         name: input.name,
+        employeeCode: input.employeeCode,
         role: input.role,
         departmentId,
         isActive: input.isActive,
@@ -207,7 +223,7 @@ export async function updateUserAction(
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: `อีเมล "${input.email}" ถูกใช้ไปแล้ว` };
+      return { error: "อีเมลหรือรหัสพนักงานซ้ำกับบัญชีอื่น" };
     }
     throw error;
   }
@@ -216,6 +232,7 @@ export async function updateUserAction(
     {
       email: existing.email,
       name: existing.name,
+      employeeCode: existing.employeeCode,
       role: existing.role,
       departmentId: existing.departmentId,
       isActive: existing.isActive,
@@ -223,6 +240,7 @@ export async function updateUserAction(
     {
       email: input.email,
       name: input.name,
+      employeeCode: input.employeeCode,
       role: input.role,
       departmentId,
       isActive: input.isActive,

@@ -41,7 +41,7 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [showForgot, setShowForgot] = useState(false);
 
-  // อ่านอีเมลที่จดจำไว้หลังหน้าโหลด (localStorage มีเฉพาะบนเบราว์เซอร์)
+  // อ่านรหัสพนักงาน (หรืออีเมล) ที่จดจำไว้หลังหน้าโหลด (localStorage มีเฉพาะบนเบราว์เซอร์)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(REMEMBER_KEY);
@@ -66,22 +66,23 @@ export function LoginForm() {
   return (
     <form action={formAction} onSubmit={handleSubmit} className="space-y-4">
       <div className="relative">
-        <label htmlFor="email" className="sr-only">
-          ชื่อผู้ใช้งาน (อีเมล)
+        <label htmlFor="username" className="sr-only">
+          รหัสพนักงาน (4 หลัก)
         </label>
         <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" fill="currentColor" aria-hidden>
           <circle cx="12" cy="7.5" r="4.5" />
           <path d="M3 21c0-4.4 4-7.5 9-7.5s9 3.1 9 7.5z" />
         </svg>
         <input
-          id="email"
-          name="email"
-          type="email"
+          id="username"
+          name="username"
+          // ช่วงเปลี่ยนผ่านยังรับอีเมลได้ จึงใช้ช่องข้อความธรรมดา ไม่บังคับแป้นตัวเลข
+          type="text"
           required
           autoComplete="username"
-          // inputMode ช่วยให้แป้นพิมพ์บนมือถือขึ้นปุ่ม @ ให้อัตโนมัติ
-          inputMode="email"
-          placeholder="ชื่อผู้ใช้งาน (อีเมล)"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="รหัสพนักงาน (4 หลัก)"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className={inputClass}

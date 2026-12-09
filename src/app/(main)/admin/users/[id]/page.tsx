@@ -56,6 +56,7 @@ export default async function EditUserPage({
         isSelf={target.id === admin.id}
         initial={{
           email: target.email,
+          employeeCode: target.employeeCode ?? "",
           name: target.name,
           role: target.role,
           departmentId: target.departmentId ?? "",

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { isLinePushEnabled, lineMulticast, notificationFlex, type NotificationMessage } from "@/lib/line";
 
 // ============================================================================
 // การแจ้งเตือน (กระดิ่งบนแถบเมนู)
@@ -7,7 +8,16 @@ import { db } from "@/lib/db";
 //    ผู้รับคือทุกคนของส่วนงาน: ผู้รายงาน (เป็นคนแก้) และหัวหน้าส่วนงาน/หน่วยงาน (เป็นคนกดส่งใหม่)
 // 2) หัวหน้าส่วนงานส่งแผน/ผลการดำเนินงาน (ส่งปกติ หรือส่งแก้ไขหลังถูกตีกลับ)
 //    ผู้รับคือส่วนกลาง (ADMIN) ทุกคน
+// ทุกแจ้งเตือนส่งต่อเข้า LINE ด้วย (Flex Message) ถ้าผู้รับผูกบัญชี LINE ไว้ และตั้งค่า LINE ไว้แล้ว - ดู lib/line.ts
 // ============================================================================
+
+/** ส่งข้อความเดียวกันเข้า LINE ของผู้รับที่ผูกบัญชีไว้ - ล้มเหลวก็ไม่ทำให้งานหลักล้ม */
+async function pushToLine(recipients: { lineUserId: string | null }[], message: NotificationMessage) {
+  if (!isLinePushEnabled()) return;
+  const ids = recipients.map((r) => r.lineUserId).filter((v): v is string => Boolean(v));
+  if (ids.length === 0) return;
+  await lineMulticast(ids, [notificationFlex(message)]);
+}
 
 /**
  * ส่งแจ้งเตือนถึงผู้รายงานและหัวหน้าส่วนงานทุกคน (ที่ยังเปิดใช้งาน) ของส่วนงานนี้
@@ -19,7 +29,7 @@ export async function notifyDepartmentUsers(
 ): Promise<number> {
   const heads = await db.user.findMany({
     where: { departmentId, role: { in: ["DEPT_USER", "DEPT_HEAD"] }, isActive: true },
-    select: { id: true },
+    select: { id: true, lineUserId: true },
   });
   if (heads.length === 0) return 0;
 
@@ -32,6 +42,7 @@ export async function notifyDepartmentUsers(
       dueAt: message.dueAt ?? null,
     })),
   });
+  await pushToLine(heads, message);
   return heads.length;
 }
 
@@ -49,7 +60,7 @@ export async function notifyAdmins(
       isActive: true,
       ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
     },
-    select: { id: true },
+    select: { id: true, lineUserId: true },
   });
   if (admins.length === 0) return 0;
 
@@ -61,6 +72,7 @@ export async function notifyAdmins(
       link: message.link ?? null,
     })),
   });
+  await pushToLine(admins, message);
   return admins.length;
 }
 

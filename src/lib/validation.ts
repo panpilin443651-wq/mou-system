@@ -86,6 +86,9 @@ export const indicatorSchema = z.object({
 
 export type IndicatorInput = z.infer<typeof indicatorSchema>;
 
+/** รหัสพนักงาน: ตัวเลข 4 หลักพอดี (เช่น 0123) */
+export const EMPLOYEE_CODE = /^\d{4}$/;
+
 export const userSchema = z
   .object({
     email: z
@@ -95,6 +98,12 @@ export const userSchema = z
       .email("รูปแบบอีเมลไม่ถูกต้อง")
       .transform((v) => v.toLowerCase()),
     name: z.string().trim().min(2, "กรุณากรอกชื่อ-นามสกุล").max(150, "ชื่อยาวเกินไป"),
+    /// รหัสพนักงาน 4 หลัก (ใช้เข้าสู่ระบบ) - เว้นว่างได้ในช่วงเปลี่ยนผ่าน ผู้ใช้จะเข้าด้วยอีเมลแทน
+    employeeCode: z
+      .string()
+      .trim()
+      .refine((v) => v === "" || EMPLOYEE_CODE.test(v), "รหัสพนักงานต้องเป็นตัวเลข 4 หลัก")
+      .transform((v) => (v === "" ? null : v)),
     role: z.enum(["ADMIN", "DEPT_USER", "DEPT_HEAD", "EXECUTIVE"]),
     departmentId: z
       .string()
