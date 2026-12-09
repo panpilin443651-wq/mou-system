@@ -10,6 +10,7 @@ import type { FormState } from "@/actions/users";
 
 export type UserFormValues = {
   email: string;
+  employeeCode: string;
   name: string;
   role: "ADMIN" | "DEPT_USER" | "DEPT_HEAD" | "EXECUTIVE";
   departmentId: string;
@@ -125,6 +126,28 @@ export function UserForm({
               autoComplete="off"
               defaultValue={initial.email}
               className={inputClass}
+            />
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="รหัสพนักงาน (4 หลัก)"
+            htmlFor="employeeCode"
+            hint="ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ ห้ามซ้ำกับบัญชีอื่น · เว้นว่างได้ ผู้ใช้จะเข้าด้วยอีเมลแทน"
+          >
+            <input
+              id="employeeCode"
+              name="employeeCode"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              maxLength={4}
+              autoComplete="off"
+              placeholder="เช่น 0123"
+              title="ตัวเลข 4 หลัก"
+              defaultValue={initial.employeeCode}
+              className={inputClass + " tabular-nums"}
             />
           </Field>
         </div>

@@ -127,6 +127,16 @@ model User {
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  /// รหัสพนักงาน 4 หลัก ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ (ส่วนกลางกรอกให้) - null = ยังไม่กำหนด เข้าด้วยอีเมลได้อย่างเดียว
+  employeeCode String? @unique
+
+  /// LINE userId ของบัญชี LINE ที่ผูกไว้ (รับแจ้งเตือนผ่าน LINE Official Account) - null = ยังไม่ผูก
+  lineUserId     String?   @unique
+  lineLinkedAt   DateTime?
+  /// รหัสเชื่อมต่อ 6 หลักที่ผู้ใช้ส่งในแชท LINE เพื่อผูกบัญชี ใช้ได้ครั้งเดียวและหมดอายุตาม lineLinkCodeExpiresAt
+  lineLinkCode          String?   @unique
+  lineLinkCodeExpiresAt DateTime?
+
   isActive    Boolean   @default(true)
   lastLoginAt DateTime?
 

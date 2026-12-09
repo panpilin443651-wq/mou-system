@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { findAppUser, isDemoLoginEnabled } from "@/auth";
 import { db } from "@/lib/db";
+import { resolveLoginEmail } from "@/lib/login-identifier";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -16,10 +17,13 @@ import {
 
 export type LoginState = { error: string | null };
 
+// ชื่อผู้ใช้ = รหัสพนักงาน 4 หลัก (หรืออีเมลในช่วงเปลี่ยนผ่าน) - ดู lib/login-identifier.ts
 const credentialsSchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  username: z.string().trim().min(1).max(254),
   password: z.string().min(1),
 });
+
+const INVALID_LOGIN = "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง";
 
 /** บันทึกเวลาเข้าใช้ล่าสุด */
 async function touchLastLogin(userId: string) {
@@ -34,18 +38,21 @@ export async function loginAction(
   formData: FormData
 ): Promise<LoginState> {
   const parsed = credentialsSchema.safeParse({
-    email: formData.get("email") ?? "",
+    username: formData.get("username") ?? "",
     password: formData.get("password") ?? "",
   });
-  if (!parsed.success) return { error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" };
+  if (!parsed.success) return { error: INVALID_LOGIN };
+
+  const email = await resolveLoginEmail(parsed.data.username);
+  if (!email) return { error: INVALID_LOGIN };
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password: parsed.data.password });
 
   if (error || !data.user) {
-    // บอกแค่ว่าไม่ถูกต้อง ไม่แยกว่าอีเมลผิดหรือรหัสผิด คนเดาจะได้ไม่รู้ว่ามีอีเมลนี้ในระบบ
+    // บอกแค่ว่าไม่ถูกต้อง ไม่แยกว่ารหัสพนักงานผิดหรือรหัสผ่านผิด คนเดาจะได้ไม่รู้ว่ามีบัญชีนี้ในระบบ
     if (error?.code === "invalid_credentials" || error?.status === 400) {
-      return { error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" };
+      return { error: INVALID_LOGIN };
     }
     console.error("Supabase login ไม่สำเร็จ:", error);
     return { error: "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };

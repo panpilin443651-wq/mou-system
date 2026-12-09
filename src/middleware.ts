@@ -12,6 +12,9 @@ import { createServerClient } from "@supabase/ssr";
 // ============================================================================
 
 export async function middleware(request: NextRequest) {
+  // webhook ของ LINE ไม่มีคุกกี้ผู้ใช้ ไม่ต้องต่ออายุ session (ตอบ LINE ให้เร็วที่สุด)
+  if (request.nextUrl.pathname.startsWith("/api/line/")) return NextResponse.next({ request });
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   // ยังไม่ได้ตั้งค่า - ปล่อยผ่าน ให้หน้าเว็บแสดงข้อความบอกวิธีตั้งค่าแทนหน้าพัง
