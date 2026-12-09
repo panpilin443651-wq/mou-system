@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
+import { canManageSystem } from "@/lib/permissions";
 import { isLinePushEnabled, linePush, notificationFlex } from "@/lib/line";
 
 // ============================================================================
@@ -45,6 +46,38 @@ export async function unlinkLineAction(): Promise<LineActionState> {
   await writeAudit({ userId: user.id, action: "LINE_UNLINK", entity: "User", entityId: user.id, detail: { by: "user" } });
   revalidatePath("/account");
   return { error: null, message: "ยกเลิกการเชื่อมต่อ LINE แล้ว" };
+}
+
+/**
+ * ส่วนกลางส่งแจ้งเตือนทดสอบถึงผู้ใช้คนหนึ่ง - เข้ากระดิ่งเสมอ และเข้า LINE ถ้าผู้ใช้ผูกไว้
+ * ใช้ตรวจว่าผู้ใช้คนนั้นได้รับแจ้งเตือนจริง (เส้นทางเดียวกับแจ้งเตือนจริง: กระดิ่ง + Flex Message)
+ * คืนผลแยกช่องทาง ให้ส่วนกลางรู้ว่า LINE ถึงหรือไม่ และถ้าไม่ถึงเพราะอะไร
+ */
+export async function sendTestNotificationToUserAction(userId: string): Promise<LineActionState> {
+  const actor = await requireUser();
+  if (!canManageSystem(actor)) return { error: "เฉพาะส่วนกลางเท่านั้นที่ส่งแจ้งเตือนทดสอบได้" };
+
+  const target = await db.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, isActive: true, lineUserId: true },
+  });
+  if (!target) return { error: "ไม่พบบัญชีผู้ใช้นี้" };
+  if (!target.isActive) return { error: "บัญชีนี้ปิดใช้งานอยู่ ส่งแจ้งเตือนไม่ได้" };
+
+  const message = {
+    title: "ทดสอบการแจ้งเตือนจากส่วนกลาง",
+    body: `ข้อความทดสอบจาก${actor.name} (ส่วนกลาง) ถึงคุณ${target.name} หากได้รับข้อความนี้ แสดงว่าระบบแจ้งเตือนของคุณทำงานปกติ ไม่ต้องดำเนินการใดๆ`,
+    link: "/notifications",
+  };
+  await db.notification.create({ data: { userId: target.id, ...message } });
+
+  let lineResult: string;
+  if (!isLinePushEnabled()) lineResult = "ไม่ได้ส่ง LINE (ระบบยังไม่ได้ตั้งค่า LINE)";
+  else if (!target.lineUserId) lineResult = "ไม่ได้ส่ง LINE (ผู้ใช้ยังไม่ได้เชื่อมต่อ LINE)";
+  else lineResult = (await linePush(target.lineUserId, [notificationFlex(message)])) ? "ส่งเข้า LINE แล้ว" : "ส่งเข้า LINE ไม่สำเร็จ (ผู้ใช้อาจบล็อก LINE OA)";
+
+  await writeAudit({ userId: actor.id, action: "NOTIFICATION_TEST", entity: "User", entityId: target.id, detail: { line: lineResult } });
+  return { error: null, message: `ส่งเข้ากระดิ่งแล้ว · ${lineResult}` };
 }
 
 /** ส่งข้อความทดสอบเข้า LINE ของตัวเอง */

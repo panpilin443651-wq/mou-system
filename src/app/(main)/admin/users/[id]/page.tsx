@@ -6,6 +6,9 @@ import { updateUserAction, resetUserPasswordAction } from "@/actions/users";
 import { formatThaiDateTime } from "@/lib/datetime";
 import { UserForm } from "../user-form";
 import { ResetPasswordForm } from "./reset-password-form";
+import { TestNotificationCard } from "./test-notification-card";
+import { sendTestNotificationToUserAction } from "@/actions/line";
+import { isLinePushEnabled } from "@/lib/line";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "แก้ไขผู้ใช้ | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -33,6 +36,12 @@ export default async function EditUserPage({
   // ทำให้ id ไม่ถูกส่งมาจากฟอร์มฝั่งเบราว์เซอร์ ซึ่งแก้ค่าได้
   const updateAction = updateUserAction.bind(null, target.id);
   const resetAction = resetUserPasswordAction.bind(null, target.id);
+  const testAction = sendTestNotificationToUserAction.bind(null, target.id);
+  const lineStatus = !isLinePushEnabled()
+    ? "ระบบยังไม่ได้ตั้งค่า LINE (ส่งได้เฉพาะกระดิ่ง)"
+    : target.lineUserId
+      ? `เชื่อมต่อแล้ว${target.lineLinkedAt ? ` ตั้งแต่ ${formatThaiDateTime(target.lineLinkedAt)}` : ""}`
+      : "ยังไม่ได้เชื่อมต่อ (ส่งได้เฉพาะกระดิ่ง)";
 
   return (
     <div className="space-y-5">
@@ -63,6 +72,8 @@ export default async function EditUserPage({
           isActive: target.isActive,
         }}
       />
+
+      <TestNotificationCard action={testAction} userName={target.name} lineStatus={lineStatus} disabled={!target.isActive} />
 
       <ResetPasswordForm action={resetAction} userName={target.name} />
     </div>
