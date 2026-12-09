@@ -213,8 +213,9 @@ async function PlanList({
                     >
                       <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{ind.code}</td>
                       <td className="px-3 py-2.5">
+                        {/* กดชื่อตัวชี้วัดแล้วเปิดรายละเอียดตัวชี้วัดก่อน (มีปุ่มไปกรอกแผนต่อ) */}
                         <Link
-                          href={`/plans/${ind.id}`}
+                          href={`/indicators/${ind.id}?from=plans`}
                           className="-my-2.5 block py-3 text-brand-ink underline-offset-2 hover:underline"
                         >
                           {ind.name}

@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { isActivePath } from "./side-nav";
+import { isActivePath, useNavPath } from "./side-nav";
 
 // เมนูสำหรับหน้าจอมือถือ - ปุ่มขีดสามขีดที่กดแล้วเมนูเลื่อนลงมา
 // ซ่อนตัวเองอัตโนมัติเมื่อจอกว้างพอ (md: ขึ้นไป) เพราะจอใหญ่ใช้เมนูแถบซ้ายแทน
@@ -12,7 +11,7 @@ type NavLink = { href: string; label: string };
 
 export function MobileNav({ links }: { links: NavLink[] }) {
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
+  const pathname = useNavPath();
 
   return (
     <div className="md:hidden">

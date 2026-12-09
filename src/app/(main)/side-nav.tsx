@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 // เมนูแถบซ้ายสำหรับจอใหญ่ (md: ขึ้นไป) - จอเล็กใช้เมนูแบบเลื่อนลง (mobile-nav.tsx) แทน
 // หัวแถบเขียวไล่เฉดเหมือนแถบหัวเว็บ ให้ดูเป็นชุดเดียวกัน
@@ -12,6 +12,16 @@ type NavLink = { href: string; label: string };
 
 export function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * path ที่ใช้ตัดสินว่าเมนูไหนเป็นเมนูปัจจุบัน
+ * รายละเอียดตัวชี้วัดที่เปิดจากรายการแผน (/indicators/xxx?from=plans) ยังนับเป็นเมนูแผนการดำเนินงาน
+ */
+export function useNavPath() {
+  const pathname = usePathname();
+  const from = useSearchParams().get("from");
+  return pathname.startsWith("/indicators/") && from === "plans" ? "/plans" : pathname;
 }
 
 // ไอคอนเส้นแบบเดียวกับกระดิ่งบนหัวเว็บ เลือกตามเมนู
@@ -37,7 +47,7 @@ const ICONS: Record<string, string> = {
 };
 
 export function SideNav({ links }: { links: NavLink[] }) {
-  const pathname = usePathname();
+  const pathname = useNavPath();
 
   return (
     <nav

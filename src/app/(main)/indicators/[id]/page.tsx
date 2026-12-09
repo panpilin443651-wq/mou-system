@@ -21,11 +21,15 @@ const QUARTER_LABEL = ["ไตรมาส 1", "ไตรมาส 2", "ไต�
 
 export default async function IndicatorDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const user = await requireUser();
   const { id } = await params;
+  // เปิดมาจากเมนูแผนการดำเนินงาน - ปุ่มกลับพากลับไปรายการแผน และมีปุ่มไปกรอกแผนเด่นๆ
+  const fromPlans = (await searchParams).from === "plans";
 
   const indicator = await db.indicator.findUnique({
     where: { id },
@@ -68,9 +72,18 @@ export default async function IndicatorDetailPage({
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/indicators" className="inline-flex min-h-11 items-center text-sm text-brand-ink hover:underline">
-          ← กลับไป{isDepartmentRole(user.role) ? indicatorsMenuLabel(user) : "รายการส่วนงานและหน่วยงาน"}
-        </Link>
+        {fromPlans ? (
+          <Link
+            href={`/plans?dept=${indicator.departmentId}`}
+            className="inline-flex min-h-11 items-center text-sm text-brand-ink hover:underline"
+          >
+            ← กลับไปรายการแผนการดำเนินงาน
+          </Link>
+        ) : (
+          <Link href="/indicators" className="inline-flex min-h-11 items-center text-sm text-brand-ink hover:underline">
+            ← กลับไป{isDepartmentRole(user.role) ? indicatorsMenuLabel(user) : "รายการส่วนงานและหน่วยงาน"}
+          </Link>
+        )}
 
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -87,14 +100,24 @@ export default async function IndicatorDetailPage({
             )}
           </div>
 
-          {canManage && (
-            <Link
-              href={`/indicators/${indicator.id}/edit`}
-              className="shrink-0 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium transition hover:bg-slate-50"
-            >
-              แก้ไข
-            </Link>
-          )}
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {canManage && (
+              <Link
+                href={`/indicators/${indicator.id}/edit`}
+                className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium transition hover:bg-slate-50"
+              >
+                แก้ไข
+              </Link>
+            )}
+            {fromPlans && (
+              <Link
+                href={`/plans/${indicator.id}`}
+                className="inline-flex min-h-11 items-center rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800"
+              >
+                {canManagePlan(user, indicator.departmentId) ? "ไปกรอกแผนการดำเนินงาน →" : "ดูแผนการดำเนินงาน →"}
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
