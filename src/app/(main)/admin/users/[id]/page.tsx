@@ -21,14 +21,19 @@ export default async function EditUserPage({
   const admin = await requireAdmin();
   const { id } = await params;
 
-  const [target, departments] = await Promise.all([
+  const [target, departments, lines] = await Promise.all([
     db.user.findUnique({ where: { id } }),
     db.department.findMany({
       where: { isActive: true },
       select: { id: true, code: true, name: true },
       orderBy: { sortOrder: "asc" },
     }),
+    db.commandLine.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, _count: { select: { departments: true } } },
+    }),
   ]);
+  const commandLines = lines.map((l) => ({ id: l.id, name: l.name, departmentCount: l._count.departments }));
 
   if (!target) notFound();
 
@@ -61,6 +66,7 @@ export default async function EditUserPage({
         submitLabel="บันทึกการแก้ไข"
         cancelHref="/admin/users"
         departments={departments}
+        commandLines={commandLines}
         withPassword={false}
         isSelf={target.id === admin.id}
         initial={{
@@ -68,6 +74,7 @@ export default async function EditUserPage({
           name: target.name,
           role: target.role,
           departmentId: target.departmentId ?? "",
+          commandLineId: target.commandLineId ?? "",
           isActive: target.isActive,
         }}
       />

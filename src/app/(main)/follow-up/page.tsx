@@ -15,6 +15,7 @@ import {
 } from "@/lib/tracking";
 import { CARD, CARD_HEAD, EmptyState, KpiCard, QuarterTabs, StatusBadge } from "@/components/tracking-ui";
 import { FollowUpForm } from "./follow-up-form";
+import { ExecutiveLineNote } from "@/components/executive-line-note";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "แจ้งเตือนและติดตามงาน | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -75,6 +76,7 @@ export default async function FollowUpPage({
               </>
             )}
           </p>
+          <div className="mt-2"><ExecutiveLineNote user={user} /></div>
         </div>
         <QuarterTabs current={quarter} hrefFor={(q) => `/follow-up?q=${q}`} />
       </div>

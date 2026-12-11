@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import type { Actor } from "@/lib/permissions";
+import { departmentRowScope, type Actor } from "@/lib/permissions";
 
 // ============================================================================
 // การเลือกส่วนงาน ที่หน้า "ส่วนงานและหน่วยงาน" "รายงานผล" และ "แผนดำเนินงาน" ใช้ร่วมกัน
@@ -20,16 +20,15 @@ export type PickableDepartment = { id: string; code: string; name: string };
 /**
  * ส่วนงานที่ผู้ใช้คนนี้มีสิทธิ์เห็น
  *
- * ผู้รับผิดชอบส่วนงานได้แค่หน่วยของตัวเอง ส่วนกลางและผู้บริหารได้ทุกหน่วย
+ * ผู้รับผิดชอบส่วนงานได้แค่หน่วยของตัวเอง ผู้บริหารได้ส่วนงานในสายบังคับบัญชา (ไม่กำหนดสาย = ทุกหน่วย) ส่วนกลางได้ทุกหน่วย
  * กรองที่ฐานข้อมูล ไม่ใช่กรองตอนแสดงผล เพื่อให้กฎเดียวกันกับทั้งระบบ
  */
 export async function visibleDepartments(actor: Actor): Promise<PickableDepartment[]> {
-  const onlyOwn = actor.role !== "ADMIN" && actor.role !== "EXECUTIVE";
-
   return db.department.findMany({
     where: {
       isActive: true,
-      ...(onlyOwn ? { id: actor.departmentId ?? "__ไม่มีสังกัด__" } : {}),
+      // ผู้รับผิดชอบส่วนงาน = หน่วยตัวเอง · ผู้บริหารที่กำหนดสาย = ส่วนงานในสาย · ส่วนกลาง = ทุกหน่วย
+      ...departmentRowScope(actor),
     },
     select: { id: true, code: true, name: true },
     orderBy: { sortOrder: "asc" },

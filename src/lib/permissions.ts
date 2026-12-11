@@ -13,14 +13,25 @@ import type { Role } from "@prisma/client";
 //                (หน้าภาพรวมแสดงเฉพาะส่วนงานตัวเอง) แก้ตัวชี้วัดไม่ได้ กรอกแผน/ผลและบันทึกร่างได้ แต่กดส่งไม่ได้
 //   DEPT_HEAD  = หัวหน้าส่วนงาน/หัวหน้าหน่วยงานที่ไม่สังกัดส่วนงาน เห็นและแก้ได้เหมือน DEPT_USER
 //                และเป็นผู้กดส่งแผน/ส่งผล รับแจ้งเตือนเมื่อส่วนกลางตีกลับ
-//   EXECUTIVE  = ดูได้ทุกส่วนงาน แต่แก้ไขอะไรไม่ได้เลย
+//   EXECUTIVE  = ดูได้อย่างเดียว แก้ไขอะไรไม่ได้เลย · เห็นเฉพาะส่วนงานในสายบังคับบัญชาที่ส่วนกลางกำหนดให้
+//                (ไม่กำหนดสาย = เห็นทุกส่วนงาน) - ดู lineDepartmentIds
 // ============================================================================
 
 /** ข้อมูลผู้ใช้เท่าที่จำเป็นต่อการตัดสินสิทธิ์ */
 export type Actor = {
   role: Role;
   departmentId: string | null;
+  /**
+   * เฉพาะ EXECUTIVE: id ส่วนงานในสายบังคับบัญชาที่กำกับ (โหลดตอน login ที่ lib/session.ts)
+   * null/ไม่มี = ไม่ได้กำหนดสาย เห็นทุกส่วนงาน · [] = สายที่ยังไม่มีส่วนงาน เห็นไม่ได้สักหน่วย
+   */
+  lineDepartmentIds?: string[] | null;
 };
+
+/** ส่วนงานที่ผู้บริหารคนนี้ถูกจำกัดให้เห็น - null = ไม่จำกัด (หรือไม่ใช่ผู้บริหาร) */
+function executiveLine(actor: Actor): string[] | null {
+  return actor.role === "EXECUTIVE" ? actor.lineDepartmentIds ?? null : null;
+}
 
 /** ผู้ใช้ของส่วนงาน (ผู้รายงาน หรือ หัวหน้าส่วนงาน) - เห็นและแก้ได้เฉพาะส่วนงานตัวเอง */
 export function isDepartmentRole(role: Role): boolean {
@@ -112,7 +123,8 @@ export function canManageSystem(actor: Actor): boolean {
 
 /** ดูข้อมูลของส่วนงานนี้ได้หรือไม่ */
 export function canViewDepartment(actor: Actor, departmentId: string): boolean {
-  if (actor.role === "ADMIN" || actor.role === "EXECUTIVE") return true;
+  if (actor.role === "ADMIN") return true;
+  if (actor.role === "EXECUTIVE") return executiveLine(actor)?.includes(departmentId) ?? true;
   return actor.departmentId === departmentId;
 }
 
@@ -125,14 +137,33 @@ export function canViewDepartment(actor: Actor, departmentId: string): boolean {
  *   });
  *
  * ADMIN / EXECUTIVE  -> {}                    (ไม่กรอง เห็นทุกส่วนงาน)
+ * EXECUTIVE มีสาย    -> { departmentId: { in: [...] } } (เฉพาะส่วนงานในสายบังคับบัญชา)
  * DEPT_USER          -> { departmentId: "..." } (เห็นเฉพาะของตัวเอง)
  *
  * กรณี DEPT_USER ที่ไม่มีสังกัด จะคืนเงื่อนไขที่ไม่ match อะไรเลย
  * เพื่อไม่ให้หลุดเห็นข้อมูลทั้งหมดโดยไม่ตั้งใจ
  */
-export function departmentScope(actor: Actor): { departmentId?: string } {
-  if (actor.role === "ADMIN" || actor.role === "EXECUTIVE") return {};
+export function departmentScope(actor: Actor): { departmentId?: string | { in: string[] } } {
+  if (actor.role === "ADMIN") return {};
+  if (actor.role === "EXECUTIVE") {
+    const line = executiveLine(actor);
+    return line ? { departmentId: { in: line } } : {};
+  }
   return { departmentId: actor.departmentId ?? "__ไม่มีสังกัด__" };
+}
+
+/**
+ * เงื่อนไขเดียวกับ departmentScope แต่ใช้กับตาราง Department เอง (กรองที่ id)
+ *   db.department.findMany({ where: { isActive: true, ...departmentRowScope(actor) } })
+ */
+export function departmentRowScope(actor: Actor): { id?: string | { in: string[] } } {
+  const scope = departmentScope(actor);
+  return scope.departmentId === undefined ? {} : { id: scope.departmentId };
+}
+
+/** ผู้ใช้คนนี้เห็นส่วนงานแค่บางส่วน (ส่วนงานตัวเอง หรือผู้บริหารที่กำหนดสาย) หรือไม่ */
+export function hasLimitedDepartmentView(actor: Actor): boolean {
+  return departmentScope(actor).departmentId !== undefined;
 }
 
 /**

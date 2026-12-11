@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import type { Actor } from "@/lib/permissions";
-import { isDepartmentRole } from "@/lib/permissions";
+import { canViewDepartment, departmentRowScope } from "@/lib/permissions";
 import { windowRange } from "@/lib/submission-window";
 import { isReportRequired } from "@/lib/plan";
 import { currentFiscalQuarter } from "@/lib/datetime";
@@ -306,13 +306,13 @@ export async function getTrackingOverview(
   }
 
   // ---- ขอบเขตสิทธิ์: ส่วนงานไหนบ้างที่ผู้ใช้คนนี้เห็น ----
-  const ownOnly = isDepartmentRole(actor.role);
+  // ผู้ใช้ของส่วนงานเห็นส่วนงานตัวเอง · ผู้บริหารที่กำหนดสายเห็นเฉพาะส่วนงานในสายบังคับบัญชา
   const deptWhere = {
     isActive: true,
-    ...(ownOnly ? { id: actor.departmentId ?? "__ไม่มีสังกัด__" } : {}),
+    ...departmentRowScope(actor),
   };
   if (opts.onlyDepartmentId) {
-    if (ownOnly && opts.onlyDepartmentId !== actor.departmentId) {
+    if (!canViewDepartment(actor, opts.onlyDepartmentId)) {
       return { fiscalYear, quarter, scoreQuarter: null, prevYear: null, departments: [], totals: emptyTotals, trend: [], alerts: [] };
     }
     Object.assign(deptWhere, { id: opts.onlyDepartmentId });

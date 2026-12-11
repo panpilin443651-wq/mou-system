@@ -13,6 +13,8 @@ export type UserFormValues = {
   name: string;
   role: "ADMIN" | "DEPT_USER" | "DEPT_HEAD" | "EXECUTIVE";
   departmentId: string;
+  /** สายบังคับบัญชาของผู้บริหาร - "" = ดูได้ทุกส่วนงาน */
+  commandLineId: string;
   isActive: boolean;
 };
 
@@ -20,6 +22,8 @@ type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   initial: UserFormValues;
   departments: { id: string; code: string; name: string }[];
+  /** สายบังคับบัญชาทั้งหมด พร้อมจำนวนส่วนงานในสาย (ใช้กับผู้บริหาร) */
+  commandLines: { id: string; name: string; departmentCount: number }[];
   withPassword: boolean;
   submitLabel: string;
   cancelHref: string;
@@ -72,6 +76,7 @@ export function UserForm({
   action,
   initial,
   departments,
+  commandLines,
   withPassword,
   submitLabel,
   cancelHref,
@@ -80,7 +85,7 @@ export function UserForm({
   const [state, formAction] = useActionState(action, { error: null } as FormState);
 
   // เก็บสิทธิ์ไว้ใน state เพื่อซ่อน/แสดงช่องสังกัดตามสิทธิ์ที่เลือก
-  // ADMIN กับ EXECUTIVE ดูได้ทุกส่วนงานอยู่แล้ว จึงไม่ต้องเลือกสังกัด
+  // ADMIN กับ EXECUTIVE ไม่ผูกสังกัด (ผู้บริหารเลือกสายบังคับบัญชาแทน)
   const [role, setRole] = useState(initial.role);
   const roleRef = useRef<HTMLSelectElement>(null);
 
@@ -210,6 +215,30 @@ export function UserForm({
         ) : (
           // ส่งค่าว่างไปด้วย เพื่อให้ฝั่งเซิร์ฟเวอร์ล้างสังกัดเดิมออกเมื่อเปลี่ยนสิทธิ์
           <input type="hidden" name="departmentId" value="" />
+        )}
+
+        {role === "EXECUTIVE" ? (
+          <Field
+            label="สายบังคับบัญชา"
+            htmlFor="commandLineId"
+            hint="ผู้บริหารเห็นแดชบอร์ด การติดตามผล และคะแนน MOU เฉพาะส่วนงานในสายที่เลือก · เลือก “ทุกสาย” ถ้าต้องดูได้ทุกส่วนงาน"
+          >
+            <select
+              id="commandLineId"
+              name="commandLineId"
+              defaultValue={initial.commandLineId}
+              className={`${inputClass} bg-surface`}
+            >
+              <option value="">ทุกสาย — ดูได้ทุกส่วนงาน</option>
+              {commandLines.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} ({l.departmentCount} ส่วนงาน)
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <input type="hidden" name="commandLineId" value="" />
         )}
       </div>
 

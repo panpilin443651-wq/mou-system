@@ -37,6 +37,7 @@ function parseUserForm(formData: FormData) {
     employeeCode: formData.get("employeeCode") ?? "",
     role: formData.get("role") ?? "DEPT_USER",
     departmentId: formData.get("departmentId") ?? "",
+    commandLineId: formData.get("commandLineId") ?? "",
     isActive: formData.get("isActive") ?? "true",
   });
 }
@@ -45,6 +46,12 @@ function parseUserForm(formData: FormData) {
  * ตรวจว่าส่วนงานที่เลือกมีอยู่จริง
  * ถ้าไม่ตรวจ ฐานข้อมูลจะโยน error ดิบๆ ที่ผู้ใช้อ่านไม่รู้เรื่อง
  */
+/** ตรวจว่าสายบังคับบัญชาที่เลือกมีอยู่จริง (null = ไม่กำหนดสาย ผ่านเสมอ) */
+async function commandLineExists(commandLineId: string | null): Promise<boolean> {
+  if (commandLineId === null) return true;
+  return Boolean(await db.commandLine.findUnique({ where: { id: commandLineId }, select: { id: true } }));
+}
+
 async function departmentExists(departmentId: string | null): Promise<boolean> {
   if (departmentId === null) return true;
   const found = await db.department.findUnique({
@@ -89,6 +96,9 @@ export async function createUserAction(
   if (!(await departmentExists(input.departmentId))) {
     return { error: "ไม่พบส่วนงานที่เลือก" };
   }
+  if (!(await commandLineExists(input.commandLineId))) {
+    return { error: "ไม่พบสายบังคับบัญชาที่เลือก" };
+  }
 
   if (await employeeCodeTaken(input.employeeCode)) {
     return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
@@ -129,6 +139,8 @@ export async function createUserAction(
         role: input.role,
         // ADMIN และ EXECUTIVE ดูได้ทุกส่วนงานอยู่แล้ว จึงไม่ผูกสังกัด
         departmentId: isDepartmentRole(input.role) ? input.departmentId : null,
+        // สายบังคับบัญชาใช้กับผู้บริหารเท่านั้น
+        commandLineId: input.role === "EXECUTIVE" ? input.commandLineId : null,
         isActive: input.isActive,
       },
     });
@@ -175,6 +187,9 @@ export async function updateUserAction(
   if (!(await departmentExists(input.departmentId))) {
     return { error: "ไม่พบส่วนงานที่เลือก" };
   }
+  if (!(await commandLineExists(input.commandLineId))) {
+    return { error: "ไม่พบสายบังคับบัญชาที่เลือก" };
+  }
 
   // กันไม่ให้ผู้ดูแลระบบล็อกตัวเองออกจากระบบโดยไม่ตั้งใจ
   if (existing.id === actor.id) {
@@ -190,6 +205,7 @@ export async function updateUserAction(
   }
 
   const departmentId = isDepartmentRole(input.role) ? input.departmentId : null;
+  const commandLineId = input.role === "EXECUTIVE" ? input.commandLineId : null;
 
   if (await employeeCodeTaken(input.employeeCode, userId)) {
     return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
@@ -227,6 +243,7 @@ export async function updateUserAction(
         employeeCode: input.employeeCode,
         role: input.role,
         departmentId,
+        commandLineId,
         isActive: input.isActive,
       },
     });
@@ -244,6 +261,7 @@ export async function updateUserAction(
       employeeCode: existing.employeeCode,
       role: existing.role,
       departmentId: existing.departmentId,
+      commandLineId: existing.commandLineId,
       isActive: existing.isActive,
     },
     {
@@ -252,6 +270,7 @@ export async function updateUserAction(
       employeeCode: input.employeeCode,
       role: input.role,
       departmentId,
+      commandLineId,
       isActive: input.isActive,
     }
   );

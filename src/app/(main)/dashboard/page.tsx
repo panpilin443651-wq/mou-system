@@ -26,6 +26,7 @@ import {
 } from "@/components/charts";
 import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
 import { DashboardTable, type DashboardRow } from "./dashboard-table";
+import { ExecutiveLineNote } from "@/components/executive-line-note";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ภาพรวม | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -152,8 +153,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <p className="mt-0.5 text-base font-semibold leading-snug text-brand-ink sm:text-lg">
             {mine
               ? `และติดตามผลคะแนนตามบันทึกข้อตกลงของ ${mine.code} ${mine.name}`
-              : `และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน จำนวน ${t.departments} ส่วนงาน`}
+              : user.lineDepartmentIds && user.role === "EXECUTIVE"
+                ? `และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน ส่วนงานตามสายบังคับบัญชา จำนวน ${t.departments} ส่วนงาน`
+                : `และติดตามผลคะแนนตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน จำนวน ${t.departments} ส่วนงาน`}
           </p>
+          <div className="mt-2"><ExecutiveLineNote user={user} /></div>
         </div>
       </div>
 

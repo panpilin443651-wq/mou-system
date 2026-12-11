@@ -119,6 +119,12 @@ export const userSchema = z
       .trim()
       .transform((v) => (v === "" ? null : v))
       .nullable(),
+    /// สายบังคับบัญชาของผู้บริหาร - ว่าง = ดูได้ทุกส่วนงาน (ใช้กับ EXECUTIVE เท่านั้น)
+    commandLineId: z
+      .string()
+      .trim()
+      .transform((v) => (v === "" ? null : v))
+      .nullable(),
     isActive: z.enum(["true", "false"]).transform((v) => v === "true"),
   })
   .refine((v) => (v.role !== "DEPT_USER" && v.role !== "DEPT_HEAD") || v.departmentId !== null, {

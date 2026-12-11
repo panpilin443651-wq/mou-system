@@ -10,11 +10,18 @@ export const metadata = { title: "เพิ่มผู้ใช้ | ระบ�
 export default async function NewUserPage() {
   await requireAdmin();
 
-  const departments = await db.department.findMany({
-    where: { isActive: true },
-    select: { id: true, code: true, name: true },
-    orderBy: { sortOrder: "asc" },
-  });
+  const [departments, lines] = await Promise.all([
+    db.department.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+    db.commandLine.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, _count: { select: { departments: true } } },
+    }),
+  ]);
+  const commandLines = lines.map((l) => ({ id: l.id, name: l.name, departmentCount: l._count.departments }));
 
   return (
     <div className="space-y-4">
@@ -30,12 +37,14 @@ export default async function NewUserPage() {
         submitLabel="สร้างบัญชี"
         cancelHref="/admin/users"
         departments={departments}
+        commandLines={commandLines}
         withPassword
         initial={{
           employeeCode: "",
           name: "",
           role: "DEPT_USER",
           departmentId: "",
+          commandLineId: "",
           isActive: true,
         }}
       />

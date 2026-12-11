@@ -15,7 +15,7 @@ import {
   trackingYear,
   type DepartmentTracking,
 } from "@/lib/tracking";
-import { LineChart, SERIES_COLORS } from "@/components/charts";
+import { LineChart, SCORE_BANDS, SERIES_COLORS, scoreBandIndex } from "@/components/charts";
 import {
   CARD,
   CARD_BODY,
@@ -26,6 +26,7 @@ import {
   KpiCard,
   PassBadge,
 } from "@/components/tracking-ui";
+import { ExecutiveLineNote } from "@/components/executive-line-note";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ติดตามคะแนน MOU | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -46,6 +47,8 @@ const FILTER_LABEL: Record<Filter, string> = {
   none: "ยังไม่ประเมิน",
 };
 const MAX_COMPARE = 5;
+// ชื่อสีของช่วงคะแนน (ลำดับเดียวกับ SCORE_BANDS) ใช้ในคำอธิบายสีของตารางจัดอันดับ
+const BAND_NAMES = ["สีแดง", "สีส้ม", "สีเหลือง", "สีเขียวอ่อน", "สีเขียวเข้ม"] as const;
 
 export default async function ScoresPage({
   searchParams,
@@ -57,6 +60,8 @@ export default async function ScoresPage({
   const ownOnly = isDepartmentRole(user.role);
   // ผู้ใช้ของส่วนงานไม่มีหน้านี้แล้ว (8 ธ.ค. 2569) - เปิดลิงก์เก่าเข้ามาให้ไปหน้าภาพรวมแทน
   if (ownOnly) redirect("/dashboard");
+  // ผู้บริหารที่กำหนดสายบังคับบัญชา: ทุกตัวเลขในหน้านี้เป็นของส่วนงานในสายเท่านั้น
+  const inLine = user.role === "EXECUTIVE" && !!user.lineDepartmentIds;
 
   const view = await getViewFiscalYear();
   const year = view ? await trackingYear(view.id) : null;
@@ -139,6 +144,7 @@ export default async function ScoresPage({
           <p className="mt-1 text-sm text-slate-600">
             ปีบัญชี {year.year} · {sq ? `คะแนน ณ ไตรมาส ${sq}` : "ยังไม่มีคะแนน"} · เกณฑ์ผ่าน ≥ {year.passScore.toFixed(3)} · คะแนนเต็ม 5
           </p>
+          <div className="mt-2"><ExecutiveLineNote user={user} /></div>
         </div>
         {quartersWithScores.length > 0 && (
           <nav aria-label="เลือกไตรมาสของคะแนน" className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-surface p-1 text-sm">
@@ -177,7 +183,7 @@ export default async function ScoresPage({
                   <KpiCard
                     label="ลำดับของส่วนงาน"
                     value={me?.rank != null ? `ลำดับที่ ${me.rank}` : "–"}
-                    hint="เทียบกับทุกส่วนงาน"
+                    hint={inLine ? "เทียบกับส่วนงานในสาย" : "เทียบกับทุกส่วนงาน"}
                     tone="default"
                   />
                   <KpiCard
@@ -206,6 +212,15 @@ export default async function ScoresPage({
                 <p className="mt-0.5 text-sm text-slate-600">
                   {ownOnly ? "คะแนนรายไตรมาส เทียบปีก่อน และผลการประเมินของส่วนงานคุณ" : `เรียงจากมากไปน้อย · เลือกส่วนงาน (สูงสุด ${MAX_COMPARE}) แล้วกดเปรียบเทียบ`}
                 </p>
+                {/* คำอธิบายสีของแถบคะแนนผลการดำเนินงาน */}
+                <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600" aria-label="คำอธิบายสีคะแนน">
+                  {SCORE_BANDS.map((b, i) => (
+                    <li key={b.label} className="inline-flex items-center gap-1.5">
+                      <span className={`h-2.5 w-2.5 rounded-sm ${b.dot}`} aria-hidden />
+                      {b.label} ({BAND_NAMES[i]})
+                    </li>
+                  ))}
+                </ul>
               </div>
               {!ownOnly && (
               <nav aria-label="กรองผลการประเมิน" className="flex flex-wrap gap-1 text-sm">
@@ -256,7 +271,8 @@ export default async function ScoresPage({
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
                             <span className="relative h-2.5 w-32 overflow-hidden rounded-full bg-slate-200" aria-hidden>
-                              <span className={`absolute inset-y-0 left-0 ${d.pass === false ? "bg-red-500" : "bg-emerald-600"}`} style={{ width: `${((d.score ?? 0) / 5) * 100}%` }} />
+                              {/* สีตามช่วงคะแนน 5 ช่วง (แดง ส้ม เหลือง เขียวอ่อน เขียวเข้ม) ชุดเดียวกับกราฟคะแนน */}
+                              <span className={`absolute inset-y-0 left-0 ${d.score === null ? "" : SCORE_BANDS[scoreBandIndex(d.score)].dot}`} style={{ width: `${((d.score ?? 0) / 5) * 100}%` }} />
                               <span className="absolute inset-y-0 w-0.5 bg-ink/60" style={{ left: `${(year.passScore / 5) * 100}%` }} />
                             </span>
                             <span className="font-semibold tabular-nums">{formatScore(d.score)}</span>
@@ -322,7 +338,7 @@ export default async function ScoresPage({
             <section className={CARD}>
               <div className={CARD_HEAD}>
                 <h2 className="font-semibold">คะแนนแยกตามสายบังคับบัญชา</h2>
-                <p className="mt-0.5 text-sm text-slate-600">คะแนนหลังหัก ณ ไตรมาส {sq} · แต่ละสายเรียงจากคะแนนมากไปน้อย · &quot;ลำดับ&quot; เทียบกับทุกส่วนงาน</p>
+                <p className="mt-0.5 text-sm text-slate-600">คะแนนหลังหัก ณ ไตรมาส {sq} · แต่ละสายเรียงจากคะแนนมากไปน้อย · &quot;ลำดับ&quot; เทียบกับ{inLine ? "ส่วนงานในสาย" : "ทุกส่วนงาน"}</p>
               </div>
               <div className={`${CARD_BODY} grid gap-6 lg:grid-cols-2 [&>*]:min-w-0`}>
                 {lineGroups.map((g) => (
@@ -420,7 +436,7 @@ export default async function ScoresPage({
       <section className={CARD}>
         <div className={CARD_HEAD}>
           <h2 className="font-semibold">แนวโน้มคะแนนเฉลี่ยย้อนหลัง</h2>
-          <p className="mt-0.5 text-sm text-slate-600">{ownOnly ? "คะแนนของส่วนงานคุณ" : "คะแนนเฉลี่ยของทุกส่วนงาน"} รายไตรมาส แยกตามปีบัญชี</p>
+          <p className="mt-0.5 text-sm text-slate-600">{ownOnly ? "คะแนนของส่วนงานคุณ" : inLine ? "คะแนนเฉลี่ยของส่วนงานในสาย" : "คะแนนเฉลี่ยของทุกส่วนงาน"} รายไตรมาส แยกตามปีบัญชี</p>
         </div>
         <div className={CARD_BODY}>
           {series.length === 0 ? (

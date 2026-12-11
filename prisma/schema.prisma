@@ -73,6 +73,8 @@ model CommandLine {
   sortOrder Int    @default(0)
 
   departments Department[]
+  /// ผู้บริหารที่กำกับสายนี้ (เห็นเฉพาะส่วนงานในสาย)
+  executives  User[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -127,6 +129,11 @@ model User {
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  /// สายบังคับบัญชาที่ผู้บริหาร (EXECUTIVE) กำกับ - เห็นเฉพาะส่วนงานในสายนี้ · null = ดูได้ทุกส่วนงาน
+  /// ใช้กับ EXECUTIVE เท่านั้น สิทธิ์อื่นเป็น null เสมอ
+  commandLineId String?
+  commandLine   CommandLine? @relation(fields: [commandLineId], references: [id], onDelete: SetNull)
+
   /// รหัสพนักงาน 4 หลัก ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ (ส่วนกลางกรอกให้) - null = ยังไม่กำหนด เข้าด้วยอีเมลได้อย่างเดียว
   employeeCode String? @unique
 
@@ -153,6 +160,7 @@ model User {
   updatedAt DateTime @updatedAt
 
   @@index([departmentId])
+  @@index([commandLineId])
 }
 
 /// ปีงบประมาณ เช่น 2569 (1 ต.ค. 2568 - 30 ก.ย. 2569)

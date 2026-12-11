@@ -14,6 +14,7 @@ import {
 } from "@/lib/tracking";
 import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
 import { DepartmentTable, type TableRow } from "./department-table";
+import { ExecutiveLineNote } from "@/components/executive-line-note";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ติดตามผลรายส่วนงาน | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -97,6 +98,7 @@ export default async function DepartmentsPage({
             {data.departments.every((d) => d.score === null) && ` · ไตรมาส ${quarter} ยังไม่มีคะแนน MOU`}
             {data.prevYear?.quarter && ` · เทียบปี ${data.prevYear.year} ไตรมาส ${data.prevYear.quarter}`} · เปลี่ยนปีบัญชีได้จากแถบด้านบน
           </p>
+          <div className="mt-2"><ExecutiveLineNote user={user} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <QuarterTabs current={quarter} hrefFor={(q) => `/departments?q=${q}`} />

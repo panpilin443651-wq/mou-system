@@ -18,7 +18,7 @@ export default async function UsersPage({
 
   const [users, departments] = await Promise.all([
     db.user.findMany({
-      include: { department: { select: { code: true, name: true } } },
+      include: { department: { select: { code: true, name: true } }, commandLine: { select: { name: true } } },
       orderBy: [{ role: "asc" }, { department: { sortOrder: "asc" } }, { name: "asc" }],
     }),
     db.department.findMany({
@@ -125,6 +125,9 @@ export default async function UsersPage({
                 <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
                   {u.department ? (
                     <span title={u.department.name}>{u.department.code}</span>
+                  ) : u.role === "EXECUTIVE" ? (
+                    // ผู้บริหาร: แสดงสายบังคับบัญชาที่เห็นได้แทนสังกัด
+                    u.commandLine ? `สาย ${u.commandLine.name}` : "ทุกสาย"
                   ) : (
                     "-"
                   )}

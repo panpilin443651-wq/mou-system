@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { findAppUser } from "@/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { db } from "@/lib/db";
 import { homePath, type Actor } from "@/lib/permissions";
 
 // ============================================================================
@@ -38,8 +39,26 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: user.email,
     role: user.role,
     departmentId: user.departmentId,
+    lineDepartmentIds: await executiveLineDepartmentIds(user),
   };
 });
+
+/**
+ * ผู้บริหารที่ส่วนกลางกำหนดสายบังคับบัญชาให้ เห็นเฉพาะส่วนงานในสายนั้น
+ * โหลดรายชื่อส่วนงานไว้ใน session เลย ฟังก์ชันตรวจสิทธิ์ (lib/permissions.ts) จะได้ไม่ต้องถามฐานข้อมูลเอง
+ * คืน null = ไม่จำกัด (ไม่ใช่ผู้บริหาร หรือผู้บริหารที่ไม่ได้กำหนดสาย)
+ */
+async function executiveLineDepartmentIds(user: {
+  role: string;
+  commandLineId: string | null;
+}): Promise<string[] | null> {
+  if (user.role !== "EXECUTIVE" || !user.commandLineId) return null;
+  const rows = await db.department.findMany({
+    where: { commandLineId: user.commandLineId },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
 
 /**
  * บังคับว่าต้อง login ก่อน ถ้ายังไม่ได้ login จะเด้งไปหน้า /login
