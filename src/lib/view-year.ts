@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 
 // ============================================================================
@@ -29,4 +30,32 @@ export async function getViewFiscalYear(): Promise<ViewFiscalYear | null> {
     if (year) return year;
   }
   return db.fiscalYear.findFirst({ where: { isActive: true }, select });
+}
+
+/**
+ * หน้าที่ผูกกับตัวชี้วัดตัวเดียว (รายละเอียด / แผน / รายงานผล) ต้องแสดงปีเดียวกับ "ปีบัญชีที่แสดง"
+ *
+ * ตัวชี้วัดแต่ละปีเป็นคนละแถวกัน (คนละ id) พอเปลี่ยนปีจากแถบด้านบนขณะเปิดหน้านี้อยู่
+ * หน้าจะยังโหลด id เดิมซึ่งเป็นของปีเก่า หัวเว็บบอกปีหนึ่งแต่เนื้อหาเป็นอีกปี
+ * จึงพาไปตัวชี้วัดเดียวกัน (ส่วนงาน + เลขข้อเดียวกัน) ของปีที่เลือก
+ * ปีที่เลือกไม่มีตัวชี้วัดข้อนี้ = กลับไปหน้ารายการ (fallback)
+ */
+export async function redirectToViewYearIndicator(
+  indicator: { fiscalYearId: number; departmentId: string; code: string },
+  pathFor: (indicatorId: string) => string,
+  fallback: string
+): Promise<void> {
+  const view = await getViewFiscalYear();
+  if (!view || view.id === indicator.fiscalYearId) return;
+  const same = await db.indicator.findUnique({
+    where: {
+      fiscalYearId_departmentId_code: {
+        fiscalYearId: view.id,
+        departmentId: indicator.departmentId,
+        code: indicator.code,
+      },
+    },
+    select: { id: true },
+  });
+  redirect(same ? pathFor(same.id) : fallback);
 }

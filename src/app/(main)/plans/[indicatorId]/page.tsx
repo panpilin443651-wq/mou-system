@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { canManagePlan, canViewDepartment } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { redirectToViewYearIndicator } from "@/lib/view-year";
 import { getQuarterStatuses, defaultQuarter } from "@/lib/submission-window";
 import { PlanTable } from "./plan-table";
 import { planInclude, planTableProps } from "./plan-data";
@@ -31,6 +32,8 @@ export default async function IndicatorPlanPage({
   });
   if (!indicator) notFound();
   if (!canViewDepartment(user, indicator.departmentId)) notFound();
+  // เปลี่ยน "ปีบัญชีที่แสดง" ขณะเปิดหน้านี้ = พาไปตัวชี้วัดข้อเดียวกันของปีที่เลือก
+  await redirectToViewYearIndicator(indicator, (id) => `/plans/${id}`, "/plans");
 
   const statuses = await getQuarterStatuses({
     fiscalYearId: indicator.fiscalYearId,

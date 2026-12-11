@@ -8,6 +8,7 @@ import {
   canViewDepartment,
 } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { redirectToViewYearIndicator } from "@/lib/view-year";
 import {
   saveReportAction,
   reopenReportAction,
@@ -66,6 +67,9 @@ export default async function ReportPage({
 
   // ตรวจสิทธิ์การมองเห็นที่เซิร์ฟเวอร์ก่อนเสมอ
   if (!canViewDepartment(user, indicator.departmentId)) notFound();
+
+  // เปลี่ยน "ปีบัญชีที่แสดง" ขณะเปิดหน้านี้ = พาไปตัวชี้วัดข้อเดียวกันของปีที่เลือก
+  await redirectToViewYearIndicator(indicator, (id) => `/reports/${id}/${quarter}`, "/reports");
 
   // สิทธิ์ + ช่วงเวลา + กรอกแผนแล้ว ต้องผ่านครบจึงจะรายงานผลได้
   // (ส่วนกลางผ่านช่วงเวลาและขั้นตอนแผนเสมอ เพราะต้องแก้ข้อมูลให้ส่วนงานได้ทุกกรณี)

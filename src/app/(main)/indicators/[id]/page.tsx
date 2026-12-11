@@ -10,6 +10,7 @@ import {
   isDepartmentRole,
 } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { redirectToViewYearIndicator } from "@/lib/view-year";
 import { PLAN_SECTION_ITEM_LABEL, summarizeRow, toMonths } from "@/lib/plan";
 import { defaultQuarter } from "@/lib/submission-window";
 import { criteriaText, targetLabel } from "@/lib/scoring";
@@ -47,6 +48,12 @@ export default async function IndicatorDetailPage({
   // ตรวจสิทธิ์การมองเห็นที่เซิร์ฟเวอร์
   // ถ้า DEPT_USER เดา URL ของตัวชี้วัดส่วนงานอื่น จะเจอหน้า 404 แทน
   if (!canViewDepartment(user, indicator.departmentId)) notFound();
+  // เปลี่ยน "ปีบัญชีที่แสดง" ขณะเปิดหน้านี้ = พาไปตัวชี้วัดข้อเดียวกันของปีที่เลือก
+  await redirectToViewYearIndicator(
+    indicator,
+    (otherId) => `/indicators/${otherId}${fromPlans ? "?from=plans" : ""}`,
+    fromPlans ? "/plans" : "/indicators"
+  );
 
   const canManage = canManageIndicators(user);
   const isLowerBetter = indicator.direction === "LOWER_IS_BETTER";
