@@ -143,8 +143,8 @@ export default async function PrintReportPage({
             <tbody>
               {ind.criteria.map((c) => (
                 <tr key={c.id}>
-                  <td className="border border-slate-300 px-2 py-1.5">ระดับ {c.level}</td>
-                  <td className="border border-slate-300 px-2 py-1.5">{criteriaText(c, ind.unit)}</td>
+                  <td className="whitespace-nowrap border border-slate-300 px-2 py-1.5 align-top">ระดับ {c.level}</td>
+                  <td className="whitespace-pre-line border border-slate-300 px-2 py-1.5">{criteriaText(c, ind.unit)}</td>
                 </tr>
               ))}
             </tbody>

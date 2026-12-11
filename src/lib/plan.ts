@@ -343,7 +343,7 @@ export type PlanLevelGroup = {
   shortTitle: string;
   /** ค่าเกณฑ์ของระดับนั้น แสดงต่อท้ายหัวกลุ่ม เช่น "80 บาท/ไร่" - null = ไม่มี */
   value: string | null;
-  /** ข้อความใต้หัวกลุ่ม (รายการเงื่อนไขของกลุ่มเงื่อนไขอื่นๆ) - null = ไม่มีให้แสดง */
+  /** ข้อความใต้หัวกลุ่ม: เกณฑ์คะแนนเต็มๆ ตาม MOU ของระดับนั้น หรือรายการเงื่อนไขของกลุ่มเงื่อนไขอื่นๆ - null = ไม่มีให้แสดง */
   description: string | null;
 };
 
@@ -358,18 +358,24 @@ export function planLevelGroups(
 ): PlanLevelGroup[] {
   if (criteria.length === 0) return [];
   return [
-    ...criteria.map((c) => ({
-      level: c.level,
-      title: `ค่าเกณฑ์ระดับ ${c.level}`,
-      shortTitle: `ระดับ ${c.level}`,
-      // เกณฑ์ตัวเลขแสดงค่า + หน่วย เกณฑ์แบบข้อความแสดงข้อความเกณฑ์จาก MOU
-      // (ตัดคำว่า "ระดับ 3 =" ที่ระบบเติมให้ออก เพราะหัวกลุ่มบอกระดับอยู่แล้ว)
-      value:
-        c.targetValue !== null
-          ? `${formatPlanNumber(c.targetValue)} ${unit}`.trim()
-          : c.description?.trim().replace(/^ระดับ\s*[1-5]\s*=\s*/, "") || null,
-      description: null,
-    })),
+    ...criteria.map((c) => {
+      // เกณฑ์คะแนนเต็มๆ ตาม MOU (ข้อความที่นำเข้าจาก MOU ฉบับลงนาม) แสดงเป็นบรรทัดใต้หัวกลุ่ม
+      // ข้อความตั้งต้นที่ระบบเติมเอง ("ระดับ 3 = 94 บาท/ไร่") ไม่ใช่ข้อความจาก MOU
+      // กรณีนั้นแสดงค่าเกณฑ์ตัวเลข + หน่วย ต่อท้ายหัวกลุ่มแทน
+      const mouText = c.description?.trim() ?? "";
+      const hasMouText = mouText !== "" && !/^ระดับ\s*[1-5]\s*=/.test(mouText);
+      return {
+        level: c.level,
+        title: `ค่าเกณฑ์ระดับ ${c.level}`,
+        shortTitle: `ระดับ ${c.level}`,
+        value: hasMouText
+          ? null
+          : c.targetValue !== null
+            ? `${formatPlanNumber(c.targetValue)} ${unit}`.trim()
+            : mouText.replace(/^ระดับ\s*[1-5]\s*=\s*/, "") || null,
+        description: hasMouText ? mouText : null,
+      };
+    }),
     {
       level: OTHER_CONDITIONS_LEVEL,
       title: "เงื่อนไขอื่นๆ (ถ้ามี)",

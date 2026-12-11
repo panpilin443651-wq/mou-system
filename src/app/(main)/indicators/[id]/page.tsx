@@ -160,7 +160,7 @@ export default async function IndicatorDetailPage({
                     )}
                   </td>
                   {/* คอลัมน์เดียว: ข้อความเกณฑ์ตาม MOU ถ้าไม่มีข้อความ ใช้ค่าเกณฑ์ตัวเลขพร้อมหน่วยแทน */}
-                  <td className="px-4 py-2.5 text-slate-700 sm:px-5">
+                  <td className="whitespace-pre-line px-4 py-2.5 leading-relaxed text-slate-700 sm:px-5">
                     {criteriaText(c, indicator.unit)}
                   </td>
                 </tr>

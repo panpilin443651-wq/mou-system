@@ -378,7 +378,14 @@ export function addPlanSheet(
           [c.value ? `${c.title} : ${c.value}` : c.title, c.description]
             .filter(Boolean)
             .join("\n"),
-          { bold: true, fill: HEADER_BG, height: c.description ? 36 : undefined },
+          {
+            bold: true,
+            fill: HEADER_BG,
+            // ข้อความเกณฑ์ตาม MOU อาจยาวหลายบรรทัด ประมาณความสูงจากความยาว (~110 ตัวอักษรต่อบรรทัด)
+            height: c.description
+              ? 18 * (1 + c.description.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 110)), 0))
+              : undefined,
+          },
         );
         rows
           .filter((row) => row.criteriaLevel === c.level)
