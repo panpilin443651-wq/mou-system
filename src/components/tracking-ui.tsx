@@ -57,20 +57,25 @@ export function KpiCard({
   hint,
   tone = "default",
   href,
+  accentClass,
 }: {
   label: string;
   value: string;
   hint?: string;
   tone?: "default" | "good" | "warn" | "bad" | "brand";
   href?: string;
+  /** สีขอบซ้ายแทน tone เช่น สีตามช่วงคะแนน (scoreBand(...).border) */
+  accentClass?: string;
 }) {
-  const bar = {
-    default: "border-l-slate-300",
-    brand: "border-l-brand-600",
-    good: "border-l-emerald-600",
-    warn: "border-l-amber-500",
-    bad: "border-l-red-600",
-  }[tone];
+  const bar =
+    accentClass ??
+    {
+      default: "border-l-slate-300",
+      brand: "border-l-brand-600",
+      good: "border-l-emerald-600",
+      warn: "border-l-amber-500",
+      bad: "border-l-red-600",
+    }[tone];
   const body = (
     <>
       <dt className="text-sm text-slate-600">{label}</dt>

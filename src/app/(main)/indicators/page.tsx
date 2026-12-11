@@ -25,6 +25,7 @@ import { formatThaiDateTime } from "@/lib/datetime";
 import { DepartmentFilters } from "../department-filters";
 import { DepartmentList, BackToDepartments, type DepartmentRow } from "../department-list";
 import { IndicatorScoreTable } from "./indicator-score-table";
+import { ScoreBandLegend } from "@/components/score-band-legend";
 import { MouScoreForm } from "./mou-score-form";
 
 export const dynamic = "force-dynamic";
@@ -275,6 +276,7 @@ async function DepartmentScores({
       )}
 
       <IndicatorScoreTable scores={scores} quarters={quarters} />
+      <ScoreBandLegend />
 
       <p className="text-xs text-slate-500">
         คะแนนชุดนี้เป็นคะแนนที่ส่วนกลางประเมิน คนละชุดกับผลที่ส่วนงานกรอกในเมนู

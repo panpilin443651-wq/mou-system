@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { scoreChipClass } from "@/lib/score-bands";
 
 // ตาราง "รายละเอียดผลการดำเนินงานรายส่วนงาน" ท้ายหน้าภาพรวม - ค้นหาได้ทันทีในเบราว์เซอร์ (30 แถว)
 // ข้อมูลคำนวณมาจากเซิร์ฟเวอร์แล้ว (lib/tracking.ts) ที่นี่แค่กรอง
@@ -97,7 +98,7 @@ export function DashboardTable({ rows, quarter, exportHref }: { rows: DashboardR
                       <span className="whitespace-nowrap text-xs text-slate-500">{r.submittedText}</span>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.score === null ? <span className="font-normal text-slate-400">–</span> : r.score.toFixed(3)}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.score === null ? <span className="font-normal text-slate-400">–</span> : <span className={`inline-block rounded px-2 py-0.5 ${scoreChipClass(r.score)}`}>{r.score.toFixed(3)}</span>}</td>
                   <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.delta === null ? "text-slate-400" : r.delta > 0 ? "text-emerald-700" : r.delta < 0 ? "text-red-700" : ""}`}>
                     {r.delta === null ? "–" : `${r.delta > 0 ? "▲ +" : r.delta < 0 ? "▼ −" : ""}${Math.abs(r.delta).toFixed(3)}`}
                   </td>

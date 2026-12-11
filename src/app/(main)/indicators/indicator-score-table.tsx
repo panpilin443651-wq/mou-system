@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { deductionLabel, type DepartmentMouScores, type MouScoreRow } from "@/lib/mou-scores";
+import { scoreChipClass } from "@/lib/score-bands";
 
 // ============================================================================
 // ตารางคะแนนรายตัวชี้วัดของส่วนงานหนึ่ง
@@ -25,14 +26,10 @@ function Num({ value, digits = 2 }: { value: number | null; digits?: number }) {
   );
 }
 
-/** แถบสีอ่อนหลังตัวเลขคะแนน ช่วยกวาดสายตาหาข้อที่คะแนนต่ำได้เร็ว
-    ใช้ชุดสีเดียวกับป้ายคะแนนในหน้าอื่น ผู้ใช้จะได้ตีความเหมือนกันทั้งระบบ */
+/** สีหลังตัวเลขคะแนน ตามช่วงคะแนน 5 สี (ชุดเดียวกับตารางจัดอันดับคะแนนรวม MOU ทั้งระบบ) */
 function scoreTone(score: number | null): string {
   if (score === null) return "";
-  if (score >= 4) return "bg-emerald-50 text-emerald-800";
-  if (score >= 3) return "bg-brand-50 text-brand-ink";
-  if (score >= 1) return "bg-amber-50 text-amber-800";
-  return "bg-red-50 text-red-700";
+  return `font-semibold ${scoreChipClass(score)}`;
 }
 
 export function IndicatorScoreTable({

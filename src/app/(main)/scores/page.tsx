@@ -15,7 +15,9 @@ import {
   trackingYear,
   type DepartmentTracking,
 } from "@/lib/tracking";
-import { LineChart, SCORE_BANDS, SERIES_COLORS, scoreBandIndex } from "@/components/charts";
+import { LineChart, SERIES_COLORS } from "@/components/charts";
+import { scoreBand } from "@/lib/score-bands";
+import { ScoreBandLegend, ScoreChip } from "@/components/score-band-legend";
 import {
   CARD,
   CARD_BODY,
@@ -47,8 +49,6 @@ const FILTER_LABEL: Record<Filter, string> = {
   none: "ยังไม่ประเมิน",
 };
 const MAX_COMPARE = 5;
-// ชื่อสีของช่วงคะแนน (ลำดับเดียวกับ SCORE_BANDS) ใช้ในคำอธิบายสีของตารางจัดอันดับ
-const BAND_NAMES = ["สีแดง", "สีส้ม", "สีเหลือง", "สีเขียวอ่อน", "สีเขียวเข้ม"] as const;
 
 export default async function ScoresPage({
   searchParams,
@@ -179,6 +179,7 @@ export default async function ScoresPage({
                     value={formatScore(me?.score ?? null)}
                     hint={me ? `${me.code} · เต็ม 5${me.deduction > 0 ? ` · หักคะแนน ${me.deduction.toFixed(4)}` : ""}` : undefined}
                     tone="brand"
+                    accentClass={scoreBand(me?.score)?.border}
                   />
                   <KpiCard
                     label="ลำดับของส่วนงาน"
@@ -212,15 +213,7 @@ export default async function ScoresPage({
                 <p className="mt-0.5 text-sm text-slate-600">
                   {ownOnly ? "คะแนนรายไตรมาส เทียบปีก่อน และผลการประเมินของส่วนงานคุณ" : `เรียงจากมากไปน้อย · เลือกส่วนงาน (สูงสุด ${MAX_COMPARE}) แล้วกดเปรียบเทียบ`}
                 </p>
-                {/* คำอธิบายสีของแถบคะแนนผลการดำเนินงาน */}
-                <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600" aria-label="คำอธิบายสีคะแนน">
-                  {SCORE_BANDS.map((b, i) => (
-                    <li key={b.label} className="inline-flex items-center gap-1.5">
-                      <span className={`h-2.5 w-2.5 rounded-sm ${b.dot}`} aria-hidden />
-                      {b.label} ({BAND_NAMES[i]})
-                    </li>
-                  ))}
-                </ul>
+                <ScoreBandLegend className="mt-2" />
               </div>
               {!ownOnly && (
               <nav aria-label="กรองผลการประเมิน" className="flex flex-wrap gap-1 text-sm">
@@ -271,8 +264,8 @@ export default async function ScoresPage({
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2">
                             <span className="relative h-2.5 w-32 overflow-hidden rounded-full bg-slate-200" aria-hidden>
-                              {/* สีตามช่วงคะแนน 5 ช่วง (แดง ส้ม เหลือง เขียวอ่อน เขียวเข้ม) ชุดเดียวกับกราฟคะแนน */}
-                              <span className={`absolute inset-y-0 left-0 ${d.score === null ? "" : SCORE_BANDS[scoreBandIndex(d.score)].dot}`} style={{ width: `${((d.score ?? 0) / 5) * 100}%` }} />
+                              {/* สีตามช่วงคะแนน 5 ช่วง (แดง ส้ม เหลือง เขียวอ่อน เขียวเข้ม) ชุดเดียวกันทั้งระบบ */}
+                              <span className={`absolute inset-y-0 left-0 ${scoreBand(d.score)?.bg ?? ""}`} style={{ width: `${((d.score ?? 0) / 5) * 100}%` }} />
                               <span className="absolute inset-y-0 w-0.5 bg-ink/60" style={{ left: `${(year.passScore / 5) * 100}%` }} />
                             </span>
                             <span className="font-semibold tabular-nums">{formatScore(d.score)}</span>
@@ -369,7 +362,7 @@ export default async function ScoresPage({
                               <td className="px-3 py-2">
                                 <Link href={`/departments/${d.id}`} className="font-medium text-brand-ink hover:underline" title={d.name}>{d.code}</Link>
                               </td>
-                              <td className="px-3 py-2 text-right tabular-nums">{formatScore(d.score)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums"><ScoreChip score={d.score} /></td>
                               <td className="px-3 py-2 text-right"><DeltaText delta={d.delta} /></td>
                               <td className="px-3 py-2 text-center"><PassBadge pass={d.pass} /></td>
                             </tr>

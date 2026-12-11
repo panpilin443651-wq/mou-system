@@ -1,4 +1,5 @@
 import type { ScoreDirection } from "@prisma/client";
+import { scoreChipClass } from "@/lib/score-bands";
 
 // ============================================================================
 // การคิด % ความก้าวหน้า (ข้อ 4) และคะแนน 1-5 (ข้อ 5)
@@ -153,11 +154,7 @@ export function weightedScore(scoreLevel: number | null, weight: number): number
   return Math.round(((scoreLevel * weight) / 100) * 10000) / 10000;
 }
 
-/** สีของป้ายคะแนน - ใช้ชุดเดียวกันทุกหน้า */
+/** สีของป้ายคะแนน - ใช้ชุดเดียวกันทุกหน้า ทุกสิทธิ์ (ช่วงคะแนน 5 สี ดู lib/score-bands.ts) */
 export function scoreClass(scoreLevel: number | null): string {
-  if (scoreLevel === null) return "bg-slate-100 text-slate-600";
-  if (scoreLevel >= 4) return "bg-emerald-50 text-emerald-800";
-  if (scoreLevel === 3) return "bg-brand-50 text-brand-800";
-  if (scoreLevel >= 1) return "bg-amber-50 text-amber-800";
-  return "bg-red-50 text-red-700";
+  return scoreChipClass(scoreLevel);
 }
