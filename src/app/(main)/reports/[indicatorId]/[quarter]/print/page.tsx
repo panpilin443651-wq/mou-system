@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { canViewDepartment } from "@/lib/permissions";
 import { FISCAL_MONTHS, QUARTERS, formatPct, formatPlanNumber } from "@/lib/plan";
-import { isPlaceholderCriteria } from "@/lib/scoring";
+import { criteriaText } from "@/lib/scoring";
 import {
   getReportDocument,
   type PlanDocRow,
@@ -135,11 +135,8 @@ export default async function PrintReportPage({
                 <th className="w-20 border border-slate-300 px-2 py-1.5 text-left font-medium">
                   ระดับ
                 </th>
-                <th className="w-28 border border-slate-300 px-2 py-1.5 text-left font-medium">
-                  ค่าเกณฑ์ ({ind.unit})
-                </th>
                 <th className="border border-slate-300 px-2 py-1.5 text-left font-medium">
-                  เกณฑ์ตาม MOU
+                  ระดับค่าเกณฑ์วัด
                 </th>
               </tr>
             </thead>
@@ -147,12 +144,7 @@ export default async function PrintReportPage({
               {ind.criteria.map((c) => (
                 <tr key={c.id}>
                   <td className="border border-slate-300 px-2 py-1.5">ระดับ {c.level}</td>
-                  <td className="border border-slate-300 px-2 py-1.5 tabular-nums">
-                    {c.targetValue ?? "-"}
-                  </td>
-                  <td className="border border-slate-300 px-2 py-1.5">
-                    {isPlaceholderCriteria(c.description) ? "-" : c.description}
-                  </td>
+                  <td className="border border-slate-300 px-2 py-1.5">{criteriaText(c, ind.unit)}</td>
                 </tr>
               ))}
             </tbody>

@@ -12,7 +12,7 @@ import {
 import { db } from "@/lib/db";
 import { PLAN_SECTION_ITEM_LABEL, summarizeRow, toMonths } from "@/lib/plan";
 import { defaultQuarter } from "@/lib/submission-window";
-import { isPlaceholderCriteria, targetLabel } from "@/lib/scoring";
+import { criteriaText, targetLabel } from "@/lib/scoring";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "รายละเอียดตัวชี้วัด | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -50,9 +50,6 @@ export default async function IndicatorDetailPage({
 
   const canManage = canManageIndicators(user);
   const isLowerBetter = indicator.direction === "LOWER_IS_BETTER";
-
-  // แสดงคอลัมน์เกณฑ์ตาม MOU เฉพาะเมื่อมีข้อความจริงอย่างน้อยหนึ่งระดับ
-  const hasCriteriaText = indicator.criteria.some((c) => !isPlaceholderCriteria(c.description));
 
   const facts = [
     { label: "ส่วนงาน", value: `${indicator.department.code} ${indicator.department.name}` },
@@ -150,12 +147,7 @@ export default async function IndicatorDetailPage({
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-600">
                 <th className="whitespace-nowrap px-4 py-2.5 font-medium sm:px-5">ระดับคะแนน</th>
-                <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">
-                  ค่าเกณฑ์ ({indicator.unit})
-                </th>
-                {hasCriteriaText && (
-                  <th className="px-4 py-2.5 font-medium sm:px-5">เกณฑ์ตาม MOU</th>
-                )}
+                <th className="px-4 py-2.5 font-medium sm:px-5">ระดับค่าเกณฑ์วัด</th>
               </tr>
             </thead>
             <tbody>
@@ -167,18 +159,10 @@ export default async function IndicatorDetailPage({
                       <span className="ml-2 rounded bg-accent-100 px-1.5 py-0.5 text-xs font-medium text-accent-800">คะแนนเต็ม</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                    {c.targetValue ?? "-"}
+                  {/* คอลัมน์เดียว: ข้อความเกณฑ์ตาม MOU ถ้าไม่มีข้อความ ใช้ค่าเกณฑ์ตัวเลขพร้อมหน่วยแทน */}
+                  <td className="px-4 py-2.5 text-slate-700 sm:px-5">
+                    {criteriaText(c, indicator.unit)}
                   </td>
-                  {hasCriteriaText && (
-                    <td className="px-4 py-2.5 text-slate-700 sm:px-5">
-                      {isPlaceholderCriteria(c.description) ? (
-                        <span className="text-slate-400">ไม่มีข้อความกำกับใน MOU</span>
-                      ) : (
-                        c.description
-                      )}
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>

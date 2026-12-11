@@ -16,7 +16,7 @@ import {
 import { getCurrentUser } from "@/lib/session";
 import { canViewDepartment } from "@/lib/permissions";
 import { FISCAL_MONTHS, QUARTERS, formatPct, formatPlanNumber } from "@/lib/plan";
-import { isPlaceholderCriteria } from "@/lib/scoring";
+import { criteriaText } from "@/lib/scoring";
 import {
   getReportDocument,
   reportFileName,
@@ -289,8 +289,7 @@ export async function GET(
         new TableRow({
           children: [
             cell("ระดับ", { bold: true, width: 12, shade: true }),
-            cell(`ค่าเกณฑ์ (${ind.unit})`, { bold: true, width: 18, shade: true }),
-            cell("เกณฑ์ตาม MOU", { bold: true, width: 70, shade: true }),
+            cell("ระดับค่าเกณฑ์วัด", { bold: true, width: 88, shade: true }),
           ],
         }),
         ...ind.criteria.map(
@@ -298,8 +297,7 @@ export async function GET(
             new TableRow({
               children: [
                 cell(`ระดับ ${c.level}`),
-                cell(c.targetValue === null ? "-" : String(c.targetValue)),
-                cell(isPlaceholderCriteria(c.description) ? "-" : c.description),
+                cell(criteriaText(c, ind.unit)),
               ],
             })
         ),

@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { getCurrentUser } from "@/lib/session";
 import { canViewDepartment } from "@/lib/permissions";
 import { QUARTERS } from "@/lib/plan";
+import { criteriaText } from "@/lib/scoring";
 import { getReportDocument, reportFileName } from "@/lib/report-document";
 import { addPlanSheet } from "@/lib/plan-sheet";
 
@@ -124,16 +125,9 @@ export async function GET(
 
   // ---- ค่าเกณฑ์วัด 5 ระดับ ----
   wide("ค่าเกณฑ์วัด 5 ระดับ", { bold: true, size: 12, color: { argb: HEADING } });
-  tableRow(["ระดับ", `ค่าเกณฑ์ (${ind.unit})`, "เกณฑ์ตาม MOU"], [1, 1, 3], true);
+  tableRow(["ระดับ", "ระดับค่าเกณฑ์วัด"], [1, 4], true);
   for (const c of ind.criteria) {
-    tableRow(
-      [
-        `ระดับ ${c.level}`,
-        c.targetValue === null ? "-" : String(c.targetValue),
-        /^ระดับ\s*[1-5]\s*=/.test(c.description) ? "-" : c.description,
-      ],
-      [1, 1, 3]
-    );
+    tableRow([`ระดับ ${c.level}`, criteriaText(c, ind.unit)], [1, 4]);
   }
 
   // เงื่อนไขของตัวชี้วัด ต่อท้ายตารางค่าเกณฑ์ 5 ระดับ

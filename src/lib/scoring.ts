@@ -98,6 +98,19 @@ export function isPlaceholderCriteria(description: string | null | undefined): b
 }
 
 /**
+ * ข้อความ "ระดับค่าเกณฑ์วัด" ของระดับหนึ่ง - ใช้ข้อความเกณฑ์ตาม MOU เป็นหลัก
+ * ถ้า MOU ไม่มีข้อความกำกับ ใช้ค่าเกณฑ์ตัวเลขพร้อมหน่วยแทน ไม่มีทั้งสองอย่าง = "-"
+ */
+export function criteriaText(
+  criteria: { description: string | null; targetValue: number | null },
+  unit: string
+): string {
+  if (!isPlaceholderCriteria(criteria.description)) return criteria.description!.trim();
+  if (criteria.targetValue !== null) return `${criteria.targetValue} ${unit}`;
+  return "-";
+}
+
+/**
  * แยกค่าที่ผู้ใช้กรอกในช่องค่าเกณฑ์/ค่าเป้าหมาย ว่าเป็นตัวเลขหรือข้อความ
  *
  * MOU บางตัวชี้วัดกำหนดเกณฑ์เป็นคำบรรยาย เช่น "จัดทำแผนแล้วเสร็จ" ไม่ใช่ตัวเลข
