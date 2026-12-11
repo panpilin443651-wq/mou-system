@@ -52,15 +52,16 @@ export function SuccessDialog({
           ทำรายการสำเร็จ
         </h2>
         <p className="text-sm leading-relaxed text-slate-700">{message}</p>
-        <form method="dialog" className="mt-1 w-full">
-          <button
-            type="submit"
-            autoFocus
-            className="min-h-11 w-full rounded-lg bg-brand-700 px-5 text-sm font-medium text-white transition hover:bg-brand-800"
-          >
-            ตกลง
-          </button>
-        </form>
+        {/* ไม่ใช้ <form method="dialog"> เพราะ pop up นี้ถูกวางในฟอร์มอื่น (เช่น ฟอร์มแผน)
+            ฟอร์มซ้อนฟอร์มทำให้ React แจ้ง hydration error - ปิดด้วยปุ่มธรรมดาแทน (พบตอน UAT 11 ธ.ค. 2569) */}
+        <button
+          type="button"
+          autoFocus
+          onClick={() => ref.current?.close()}
+          className="mt-1 min-h-11 w-full rounded-lg bg-brand-700 px-5 text-sm font-medium text-white transition hover:bg-brand-800"
+        >
+          ตกลง
+        </button>
       </div>
     </dialog>
   );

@@ -55,7 +55,10 @@ export function PlanEvidenceUpload({ actionPlanId }: { actionPlanId: string }) {
   }
 
   return (
-    <div>
+    // relative: ช่องเลือกไฟล์ที่ซ่อนไว้ (sr-only = position absolute) ต้องอยู่ในกล่องนี้
+    // ไม่งั้นมันไปยึดตำแหน่งกับทั้งหน้า หลุดออกนอกกรอบเลื่อนของตาราง ทำให้หน้าบนมือถือกว้างเกินจอ
+    // (พบตอน UAT 11 ธ.ค. 2569: หน้ารายงานผลกว้าง 1909px บนจอ 390px)
+    <div className="relative">
       {/* ไม่มี name จึงไม่ถูกส่งไปกับฟอร์มแผน */}
       <input
         ref={inputRef}
