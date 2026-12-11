@@ -13,7 +13,7 @@ export type UserFormValues = {
   name: string;
   role: "ADMIN" | "DEPT_USER" | "DEPT_HEAD" | "EXECUTIVE";
   departmentId: string;
-  /** สายบังคับบัญชาของผู้บริหาร - "" = ดูได้ทุกส่วนงาน */
+  /** สายบังคับบัญชาของผู้บริหาร - ผู้บริหารต้องเลือกเสมอ ("" = ยังไม่เลือก) */
   commandLineId: string;
   isActive: boolean;
 };
@@ -57,6 +57,18 @@ function Field({
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
+}
+
+// ลำดับสายบังคับบัญชาในช่องเลือกของผู้บริหาร ตามที่ส่วนกลางกำหนด (11 ธ.ค. 2569)
+// สายที่ไม่อยู่ในรายการนี้ (เพิ่มใหม่ภายหลัง) ต่อท้ายตามลำดับเดิมจากหน้าตั้งค่าสาย
+const COMMAND_LINE_ORDER = ["ผวก.กยท.", "รองผวก. (บ.)", "รองผวก. (ธ.)", "รองผวก. (ป.)"];
+
+function orderCommandLines<T extends { name: string }>(lines: T[]): T[] {
+  const rank = (n: string) => {
+    const i = COMMAND_LINE_ORDER.indexOf(n);
+    return i < 0 ? COMMAND_LINE_ORDER.length : i;
+  };
+  return lines.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l.name) - rank(b.l.name) || a.i - b.i).map((x) => x.l);
 }
 
 function SubmitButton({ label }: { label: string }) {
@@ -162,7 +174,7 @@ export function UserForm({
             >
               <option value="DEPT_USER">ผู้รับผิดชอบส่วนงาน (ผู้รายงาน) — กรอกแผน/ผลและบันทึกร่าง</option>
               <option value="DEPT_HEAD">หัวหน้าส่วนงาน/หัวหน้าหน่วยงานที่ไม่สังกัดส่วนงาน — กดส่งแผน/ส่งผล รับแจ้งเตือนเมื่อถูกตีกลับ</option>
-              <option value="EXECUTIVE">ผู้บริหาร — ดูได้ทุกส่วนงาน แก้ไขไม่ได้</option>
+              <option value="EXECUTIVE">ผู้บริหาร — ดูได้เฉพาะส่วนงานตามสายบังคับบัญชา แก้ไขไม่ได้</option>
               <option value="ADMIN">ผู้ดูแลระบบ (ส่วนกลาง) — ทำได้ทุกอย่าง</option>
             </select>
             {/* select ที่ disabled จะไม่ส่งค่ามากับฟอร์ม จึงต้องมีช่องซ่อนส่งค่าแทน */}
@@ -221,18 +233,20 @@ export function UserForm({
           <Field
             label="สายบังคับบัญชา"
             htmlFor="commandLineId"
-            hint="ผู้บริหารเห็นแดชบอร์ด การติดตามผล และคะแนน MOU เฉพาะส่วนงานในสายที่เลือก · เลือก “ทุกสาย” ถ้าต้องดูได้ทุกส่วนงาน"
+            required
+            hint="ผู้บริหารเห็นแดชบอร์ด การติดตามผล และคะแนน MOU เฉพาะส่วนงานในสายที่เลือกเท่านั้น"
           >
             <select
               id="commandLineId"
               name="commandLineId"
+              required
               defaultValue={initial.commandLineId}
               className={`${inputClass} bg-surface`}
             >
-              <option value="">ทุกสาย — ดูได้ทุกส่วนงาน</option>
-              {commandLines.map((l) => (
+              <option value="">— เลือกสายบังคับบัญชา —</option>
+              {orderCommandLines(commandLines).map((l, i) => (
                 <option key={l.id} value={l.id}>
-                  {l.name} ({l.departmentCount} ส่วนงาน)
+                  {i + 1}. {l.name} ({l.departmentCount} ส่วนงาน)
                 </option>
               ))}
             </select>

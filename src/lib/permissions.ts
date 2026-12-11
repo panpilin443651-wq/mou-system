@@ -14,7 +14,7 @@ import type { Role } from "@prisma/client";
 //   DEPT_HEAD  = หัวหน้าส่วนงาน/หัวหน้าหน่วยงานที่ไม่สังกัดส่วนงาน เห็นและแก้ได้เหมือน DEPT_USER
 //                และเป็นผู้กดส่งแผน/ส่งผล รับแจ้งเตือนเมื่อส่วนกลางตีกลับ
 //   EXECUTIVE  = ดูได้อย่างเดียว แก้ไขอะไรไม่ได้เลย · เห็นเฉพาะส่วนงานในสายบังคับบัญชาที่ส่วนกลางกำหนดให้
-//                (ไม่กำหนดสาย = เห็นทุกส่วนงาน) - ดู lineDepartmentIds
+//                (ไม่มีสาย = ไม่เห็นส่วนงานใดเลย ต้องให้ส่วนกลางกำหนดสายก่อน) - ดู lineDepartmentIds
 // ============================================================================
 
 /** ข้อมูลผู้ใช้เท่าที่จำเป็นต่อการตัดสินสิทธิ์ */
@@ -23,14 +23,15 @@ export type Actor = {
   departmentId: string | null;
   /**
    * เฉพาะ EXECUTIVE: id ส่วนงานในสายบังคับบัญชาที่กำกับ (โหลดตอน login ที่ lib/session.ts)
-   * null/ไม่มี = ไม่ได้กำหนดสาย เห็นทุกส่วนงาน · [] = สายที่ยังไม่มีส่วนงาน เห็นไม่ได้สักหน่วย
+   * ไม่มี/[] = ยังไม่ได้กำหนดสาย หรือสายที่ยังไม่มีส่วนงาน → เห็นไม่ได้สักหน่วย
    */
   lineDepartmentIds?: string[] | null;
 };
 
 /** ส่วนงานที่ผู้บริหารคนนี้ถูกจำกัดให้เห็น - null = ไม่จำกัด (หรือไม่ใช่ผู้บริหาร) */
 function executiveLine(actor: Actor): string[] | null {
-  return actor.role === "EXECUTIVE" ? actor.lineDepartmentIds ?? null : null;
+  // ผู้บริหารที่ไม่มีข้อมูลสาย = ไม่เห็นอะไรเลย (ปิดไว้ก่อน ไม่เปิดให้เห็นทุกส่วนงาน)
+  return actor.role === "EXECUTIVE" ? actor.lineDepartmentIds ?? [] : null;
 }
 
 /** ผู้ใช้ของส่วนงาน (ผู้รายงาน หรือ หัวหน้าส่วนงาน) - เห็นและแก้ได้เฉพาะส่วนงานตัวเอง */
@@ -124,7 +125,7 @@ export function canManageSystem(actor: Actor): boolean {
 /** ดูข้อมูลของส่วนงานนี้ได้หรือไม่ */
 export function canViewDepartment(actor: Actor, departmentId: string): boolean {
   if (actor.role === "ADMIN") return true;
-  if (actor.role === "EXECUTIVE") return executiveLine(actor)?.includes(departmentId) ?? true;
+  if (actor.role === "EXECUTIVE") return executiveLine(actor)!.includes(departmentId);
   return actor.departmentId === departmentId;
 }
 
@@ -136,8 +137,8 @@ export function canViewDepartment(actor: Actor, departmentId: string): boolean {
  *     where: { fiscalYearId, ...departmentScope(actor) },
  *   });
  *
- * ADMIN / EXECUTIVE  -> {}                    (ไม่กรอง เห็นทุกส่วนงาน)
- * EXECUTIVE มีสาย    -> { departmentId: { in: [...] } } (เฉพาะส่วนงานในสายบังคับบัญชา)
+ * ADMIN              -> {}                    (ไม่กรอง เห็นทุกส่วนงาน)
+ * EXECUTIVE          -> { departmentId: { in: [...] } } (เฉพาะส่วนงานในสายบังคับบัญชา)
  * DEPT_USER          -> { departmentId: "..." } (เห็นเฉพาะของตัวเอง)
  *
  * กรณี DEPT_USER ที่ไม่มีสังกัด จะคืนเงื่อนไขที่ไม่ match อะไรเลย

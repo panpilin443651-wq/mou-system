@@ -127,7 +127,7 @@ export default async function UsersPage({
                     <span title={u.department.name}>{u.department.code}</span>
                   ) : u.role === "EXECUTIVE" ? (
                     // ผู้บริหาร: แสดงสายบังคับบัญชาที่เห็นได้แทนสังกัด
-                    u.commandLine ? `สาย ${u.commandLine.name}` : "ทุกสาย"
+                    u.commandLine ? `สาย ${u.commandLine.name}` : <span className="text-amber-700">ยังไม่กำหนดสาย</span>
                   ) : (
                     "-"
                   )}

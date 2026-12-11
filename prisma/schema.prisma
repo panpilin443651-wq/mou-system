@@ -27,7 +27,7 @@ enum Role {
   DEPT_USER // ผู้รับผิดชอบส่วนงาน (ผู้รายงาน) - เห็นเฉพาะของตัวเอง กรอกแผน/ผลและบันทึกร่างได้ แต่กดส่งไม่ได้
   DEPT_HEAD // หัวหน้าส่วนงาน/หัวหน้าหน่วยงานที่ไม่สังกัดส่วนงาน - ทำได้เหมือนผู้รายงาน และเป็นผู้กดส่งแผน/ส่งผล
   //           รับแจ้งเตือน (กระดิ่ง) เมื่อส่วนกลางตีกลับแผนหรือผล
-  EXECUTIVE // ผู้บริหาร - ดูได้ทุกส่วนงาน แต่แก้ไขอะไรไม่ได้
+  EXECUTIVE // ผู้บริหาร - ดูได้เฉพาะส่วนงานตามสายบังคับบัญชา (User.commandLineId) แก้ไขอะไรไม่ได้
 }
 
 enum DepartmentType {
@@ -129,7 +129,7 @@ model User {
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
-  /// สายบังคับบัญชาที่ผู้บริหาร (EXECUTIVE) กำกับ - เห็นเฉพาะส่วนงานในสายนี้ · null = ดูได้ทุกส่วนงาน
+  /// สายบังคับบัญชาที่ผู้บริหาร (EXECUTIVE) กำกับ - เห็นเฉพาะส่วนงานในสายนี้ · null = ยังไม่กำหนด เห็นไม่ได้สักส่วนงาน
   /// ใช้กับ EXECUTIVE เท่านั้น สิทธิ์อื่นเป็น null เสมอ
   commandLineId String?
   commandLine   CommandLine? @relation(fields: [commandLineId], references: [id], onDelete: SetNull)

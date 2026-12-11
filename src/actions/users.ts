@@ -137,7 +137,7 @@ export async function createUserAction(
         name: input.name,
         employeeCode: input.employeeCode,
         role: input.role,
-        // ADMIN และ EXECUTIVE ดูได้ทุกส่วนงานอยู่แล้ว จึงไม่ผูกสังกัด
+        // ADMIN และ EXECUTIVE ไม่ผูกสังกัด (ผู้บริหารใช้สายบังคับบัญชาแทน)
         departmentId: isDepartmentRole(input.role) ? input.departmentId : null,
         // สายบังคับบัญชาใช้กับผู้บริหารเท่านั้น
         commandLineId: input.role === "EXECUTIVE" ? input.commandLineId : null,

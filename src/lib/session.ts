@@ -46,13 +46,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 /**
  * ผู้บริหารที่ส่วนกลางกำหนดสายบังคับบัญชาให้ เห็นเฉพาะส่วนงานในสายนั้น
  * โหลดรายชื่อส่วนงานไว้ใน session เลย ฟังก์ชันตรวจสิทธิ์ (lib/permissions.ts) จะได้ไม่ต้องถามฐานข้อมูลเอง
- * คืน null = ไม่จำกัด (ไม่ใช่ผู้บริหาร หรือผู้บริหารที่ไม่ได้กำหนดสาย)
+ * คืน null = ไม่ใช่ผู้บริหาร (สิทธิ์อื่นใช้กฎของตัวเอง) · ผู้บริหารที่ยังไม่มีสาย = [] เห็นไม่ได้สักส่วนงาน
  */
 async function executiveLineDepartmentIds(user: {
   role: string;
   commandLineId: string | null;
 }): Promise<string[] | null> {
-  if (user.role !== "EXECUTIVE" || !user.commandLineId) return null;
+  if (user.role !== "EXECUTIVE") return null;
+  if (!user.commandLineId) return [];
   const rows = await db.department.findMany({
     where: { commandLineId: user.commandLineId },
     select: { id: true },

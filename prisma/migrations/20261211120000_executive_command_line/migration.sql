@@ -1,5 +1,5 @@
 -- ผู้บริหารเห็นเฉพาะส่วนงานในสายบังคับบัญชาของตน
--- null = ดูได้ทุกส่วนงาน (เช่น ผู้บริหารที่ดูภาพรวมทั้งองค์กร) · คอลัมน์ null ได้ ไม่กระทบข้อมูลเดิม
+-- null = ยังไม่กำหนดสาย (ผู้บริหารเห็นไม่ได้สักส่วนงาน) · คอลัมน์ null ได้ ไม่กระทบข้อมูลเดิม
 ALTER TABLE "User" ADD COLUMN "commandLineId" TEXT;
 
 CREATE INDEX "User_commandLineId_idx" ON "User"("commandLineId");
