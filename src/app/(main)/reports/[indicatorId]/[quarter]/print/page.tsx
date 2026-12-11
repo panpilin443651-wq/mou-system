@@ -86,7 +86,7 @@ export default async function PrintReportPage({
           <table className="mt-2 w-full border-collapse text-sm">
             <thead>
               <tr className="bg-slate-50">
-                {["ตัวชี้วัด", "หน่วยวัด", "น้ำหนัก (%)", "ค่าเป้าหมาย", `ผลไตรมาส ${quarter}`].map(
+                {["ตัวชี้วัด", "หน่วยวัด", "น้ำหนัก (%)", "ค่าเป้าหมาย", `ผลที่คาดการณ์ ไตรมาส ${quarter}`].map(
                   (h) => (
                     <th key={h} className="border border-slate-300 px-2 py-1.5 text-left font-medium">
                       {h}
@@ -165,7 +165,7 @@ export default async function PrintReportPage({
           <h2 className="text-base font-semibold">สรุปผล</h2>
           <p className="mt-1 text-sm">
             ความก้าวหน้า {r?.progressPct === null || r === null ? "-" : `${r.progressPct}%`} ·
-            คะแนนที่ได้ {doc.scoreText} · {doc.submittedText}
+            คะแนนคาดการณ์ (ประเมินตนเอง) {doc.scoreText} · {doc.submittedText}
           </p>
           {r?.scoreOverridden && r.scoreNote && (
             <p className="mt-1 text-sm">หมายเหตุ: คะแนนถูกปรับด้วยมือ — {r.scoreNote}</p>

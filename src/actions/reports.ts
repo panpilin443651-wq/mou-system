@@ -142,13 +142,18 @@ export async function saveReportAction(
   );
   const autoScore = calcScoreLevel(input.actualValue, indicator.criteria, indicator.direction);
 
-  // ถ้าผู้ประเมินปรับคะแนนด้วยมือ ให้ใช้ค่าที่ปรับ แต่ยังจำไว้ว่าปรับมา
-  const overridden = input.scoreOverride !== null;
-  const scoreLevel = overridden ? input.scoreOverride : autoScore;
-
   const existing = await db.quarterlyReport.findUnique({
     where: { indicatorId_quarter: { indicatorId, quarter } },
   });
+
+  // ฟอร์มไม่มีช่องปรับคะแนนด้วยมือแล้ว (11 ธ.ค. 2569) - scoreLevel คือคะแนนคาดการณ์ (ประเมินตนเอง)
+  // คะแนนจริงกองประเมินผลบันทึกที่ตาราง MouScore · รายงานเก่าที่เคยปรับด้วยมือไว้ คงค่าที่ปรับไว้ไม่ทับทิ้ง
+  if (!formData.has("scoreOverride") && existing?.scoreOverridden) {
+    input.scoreOverride = existing.scoreLevel;
+    input.scoreNote = existing.scoreNote;
+  }
+  const overridden = input.scoreOverride !== null;
+  const scoreLevel = overridden ? input.scoreOverride : autoScore;
 
   const submitting = input.intent === "submit";
   // ส่งผลแล้ว หัวหน้าส่วนงานและผู้รายงานแก้ไม่ได้ จนกว่าส่วนกลางจะตีกลับ (ส่วนกลางแก้ได้เสมอ)

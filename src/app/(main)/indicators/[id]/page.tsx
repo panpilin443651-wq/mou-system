@@ -234,9 +234,9 @@ export default async function IndicatorDetailPage({
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-600">
                   <th className="px-4 py-2.5 font-medium sm:px-5">ไตรมาส</th>
-                  <th className="px-3 py-2.5 text-right font-medium">ผลงานจริง</th>
+                  <th className="px-3 py-2.5 text-right font-medium">ผลที่คาดการณ์</th>
                   <th className="px-3 py-2.5 text-right font-medium">ความก้าวหน้า</th>
-                  <th className="px-4 py-2.5 text-right font-medium sm:px-5">คะแนน</th>
+                  <th className="px-4 py-2.5 text-right font-medium sm:px-5">คะแนนคาดการณ์</th>
                 </tr>
               </thead>
               <tbody>

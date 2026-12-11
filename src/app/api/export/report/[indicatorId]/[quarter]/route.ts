@@ -251,7 +251,7 @@ export async function GET(
             cell("หน่วยวัด", { bold: true, width: 15, shade: true }),
             cell("น้ำหนัก (%)", { bold: true, width: 15, shade: true }),
             cell("ค่าเป้าหมาย", { bold: true, width: 15, shade: true }),
-            cell(`ผลการดำเนินงาน ไตรมาส ${quarter}`, { bold: true, width: 30, shade: true }),
+            cell(`ผลการดำเนินงานที่คาดการณ์ ไตรมาส ${quarter}`, { bold: true, width: 30, shade: true }),
           ],
         }),
         new TableRow({
@@ -314,7 +314,7 @@ export async function GET(
 
     heading("สรุปผล"),
     body(
-      `ความก้าวหน้า ${r?.progressPct === null || r === null ? "-" : `${r.progressPct}%`} · คะแนนที่ได้ ${doc.scoreText} · ${doc.submittedText}`
+      `ความก้าวหน้า ${r?.progressPct === null || r === null ? "-" : `${r.progressPct}%`} · คะแนนคาดการณ์ (ประเมินตนเอง) ${doc.scoreText} · ${doc.submittedText}`
     ),
     ...(r?.scoreOverridden && r.scoreNote
       ? [body(`หมายเหตุ: คะแนนถูกปรับด้วยมือ — ${r.scoreNote}`)]

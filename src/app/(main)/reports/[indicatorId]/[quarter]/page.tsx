@@ -445,7 +445,7 @@ export default async function ReportPage({
             <p className="mt-0.5">
               {report.submittedAt && formatThaiDateTime(report.submittedAt)}
               {submitter && ` โดย ${submitter.name}`} · ความก้าวหน้า{" "}
-              {report.progressPct === null ? "-" : `${report.progressPct}%`} ·{" "}
+              {report.progressPct === null ? "-" : `${report.progressPct}%`} · คะแนนคาดการณ์{" "}
               <span
                 className={`rounded px-1.5 py-0.5 text-xs font-medium ${scoreClass(report.scoreLevel)}`}
               >
@@ -525,10 +525,6 @@ export default async function ReportPage({
                 source?.actualValue === null || source === null
                   ? ""
                   : String(source.actualValue),
-              scoreOverride: source?.scoreOverridden
-                ? String(source.scoreLevel ?? "")
-                : "",
-              scoreNote: source?.scoreNote ?? "",
             }}
           />
         ) : (
@@ -550,7 +546,7 @@ export default async function ReportPage({
               ) : (
                 <dl className="grid gap-4 sm:grid-cols-3">
                   <div>
-                    <dt className="text-xs text-slate-500">ผลงานที่ทำได้</dt>
+                    <dt className="text-xs text-slate-500">ผลการดำเนินงานที่คาดการณ์</dt>
                     <dd className="mt-0.5 text-sm font-medium tabular-nums">
                       {report.actualValue ?? "-"} {indicator.unit}
                     </dd>
@@ -564,7 +560,7 @@ export default async function ReportPage({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">คะแนน</dt>
+                    <dt className="text-xs text-slate-500">คะแนนคาดการณ์ (ประเมินตนเอง)</dt>
                     <dd className="mt-0.5 text-sm font-medium">
                       {scoreLabel(report.scoreLevel)}
                     </dd>
