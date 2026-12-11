@@ -37,6 +37,7 @@ const STATE_ORDER: Record<string, number> = {
   NOT_REPORTED: 1,
   IN_PROGRESS: 2,
   NOT_DUE: 3,
+  NOT_REQUIRED: 3,
   REPORTED: 4,
   NO_INDICATORS: 5,
 };

@@ -24,6 +24,7 @@ import { calcProgressPct, calcScoreLevel } from "@/lib/scoring";
 import { writeAudit, diffFields } from "@/lib/audit";
 import { getWindowStatus } from "@/lib/submission-window";
 import { returnedResultSections, submittedLockMessage } from "@/lib/report-lock";
+import { isReportRequired } from "@/lib/plan";
 
 // ============================================================================
 // Server Action สำหรับรายงานผลรายไตรมาส (ข้อ 4, 5)
@@ -71,6 +72,12 @@ export async function saveReportAction(
 
   if (!canSubmitReport(user, indicator.departmentId)) {
     return { error: "คุณไม่มีสิทธิ์กรอกผลการดำเนินงานของส่วนงานนี้" };
+  }
+
+  // ไตรมาสที่ไม่ต้องรายงานผล (เช่น ไตรมาส 1 ปี 2569 ยังไม่ลงนาม MOU) - กันการยิงตรงมาบันทึก
+  const fy = await db.fiscalYear.findUnique({ where: { id: indicator.fiscalYearId }, select: { year: true } });
+  if (fy && !isReportRequired(fy.year, quarter)) {
+    return { error: `ไตรมาส ${quarter} ปีบัญชี ${fy.year} ไม่ต้องรายงานผล` };
   }
 
   // ตรวจช่วงเวลาเปิด-ปิดก่อนบันทึกเสมอ (ข้อ 9)

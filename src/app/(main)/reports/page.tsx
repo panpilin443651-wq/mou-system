@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/session";
 import { departmentScope } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { getViewFiscalYear } from "@/lib/view-year";
-import { QUARTERS } from "@/lib/plan";
+import { QUARTERS, isReportRequired } from "@/lib/plan";
 import { defaultQuarter } from "@/lib/submission-window";
 import { compareCode } from "@/lib/mou-scores";
 import {
@@ -74,6 +74,7 @@ export default async function ReportsPage({
           showBack={departments.length > 1}
           searchQuery={sp.q}
           currentQuarter={fiscalYear ? defaultQuarter(fiscalYear.year) : 1}
+          fiscalYear={fiscalYear?.year ?? null}
         />
       )}
     </div>
@@ -144,6 +145,7 @@ async function ReportTable({
   showBack,
   searchQuery,
   currentQuarter,
+  fiscalYear,
 }: {
   baseWhere: Prisma.IndicatorWhereInput;
   departmentId: string;
@@ -152,6 +154,8 @@ async function ReportTable({
   searchQuery: string | undefined;
   /** ไตรมาสปัจจุบันของปีบัญชี - ไตรมาสเดียวที่ผู้รับผิดชอบส่วนงานรายงานผลได้ */
   currentQuarter: number;
+  /** ปีบัญชี (พ.ศ.) ใช้ดูว่าไตรมาสไหนไม่ต้องรายงานผล - null = ยังไม่ได้ตั้งปีบัญชี */
+  fiscalYear: number | null;
 }) {
   const where: Prisma.IndicatorWhereInput = { ...baseWhere, departmentId };
 
@@ -262,6 +266,10 @@ async function ReportTable({
 
                       {QUARTERS.map((q) => {
                         const r = ind.reports.find((x) => x.quarter === q);
+                        // ไตรมาสที่ไม่ต้องรายงานผล (เช่น ไตรมาส 1 ปี 2569 ยังไม่ลงนาม MOU) เว้นว่างไว้ ไม่มีลิงก์ไปกรอก
+                        if (fiscalYear !== null && !isReportRequired(fiscalYear, q)) {
+                          return <td key={q} className="px-2 py-2.5 text-center" title="ไม่ต้องรายงานผลไตรมาสนี้" />;
+                        }
                         return (
                           <td key={q} className="whitespace-nowrap px-2 py-2.5 text-center">
                             <Link
@@ -304,7 +312,7 @@ async function ReportTable({
             ต้องกรอกแผนและกดส่งแผนที่เมนูแผนการดำเนินงานก่อน จึงรายงานผลได้ · รายงานได้เฉพาะไตรมาสปัจจุบัน ไตรมาสที่ผ่านไปแล้วแก้ย้อนหลังไม่ได้ ·
             ช่องไตรมาสแสดงสถานะการรายงานผล: &quot;รายงานผลแล้ว&quot; (เขียว) ·
             &quot;ยังไม่รายงานผล&quot; (แดง) · &quot;อยู่ระหว่างดำเนินงาน&quot; (เหลือง) คือบันทึกร่างผลไว้แล้วแต่ยังไม่กดส่งผล ·
-            &quot;ถูกตีกลับ&quot; คือส่วนกลางตีกลับให้แก้ไขแล้วส่งใหม่ · &quot;–&quot; คือยังไม่ถึงไตรมาสนั้น
+            &quot;ถูกตีกลับ&quot; คือส่วนกลางตีกลับให้แก้ไขแล้วส่งใหม่ · &quot;–&quot; คือยังไม่ถึงไตรมาสนั้น · ช่องว่างคือไตรมาสที่ไม่ต้องรายงานผล
           </p>
 
           {totalPages > 1 && (

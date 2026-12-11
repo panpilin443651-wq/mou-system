@@ -14,6 +14,21 @@ import type { PlanSection } from "@prisma/client";
 export const QUARTERS = [1, 2, 3, 4] as const;
 
 /**
+ * ไตรมาสที่ไม่ต้องรายงานผล แยกตามปีบัญชี (พ.ศ.)
+ *
+ * ปี 2569: ไตรมาส 1 ยังไม่ได้ลงนาม MOU จึงไม่มีการรายงานผล (ประเมินจริงตั้งแต่ไตรมาส 2)
+ * ไตรมาสในรายการนี้แสดงเป็นช่องว่าง ไม่นับเป็น "ยังไม่รายงาน" หรือ "เกินกำหนด" และไม่เปิดให้ส่งผล
+ */
+export const NO_REPORT_QUARTERS: Record<number, readonly number[]> = {
+  2569: [1],
+};
+
+/** ไตรมาสนี้ของปีบัญชีนี้ต้องรายงานผลหรือไม่ */
+export function isReportRequired(fiscalYear: number, quarter: number): boolean {
+  return !NO_REPORT_QUARTERS[fiscalYear]?.includes(quarter);
+}
+
+/**
  * ไตรมาสของปีงบประมาณไทย ไม่ตรงกับไตรมาสปฏิทิน
  * ปีงบเริ่ม 1 ต.ค. ไตรมาส 1 จึงเป็น ต.ค.-ธ.ค.
  */

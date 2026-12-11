@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import type { Actor } from "@/lib/permissions";
 import { isDepartmentRole } from "@/lib/permissions";
 import { windowRange } from "@/lib/submission-window";
+import { isReportRequired } from "@/lib/plan";
 import { currentFiscalQuarter } from "@/lib/datetime";
 import {
   latestScoredQuarter,
@@ -40,6 +41,7 @@ export type ReportState =
   | "NOT_REPORTED"
   | "OVERDUE"
   | "NOT_DUE"
+  | "NOT_REQUIRED"
   | "NO_INDICATORS";
 
 /** ป้ายและสีของสถานะ - ใช้ชุดเดียวกันทุกหน้า (เขียว = รายงานแล้ว ส้ม = ระหว่างดำเนินการ แดง = ล่าช้า) */
@@ -76,6 +78,13 @@ export const REPORT_STATE_META: Record<
     badge: "bg-slate-50 text-slate-500 ring-slate-200",
     dot: "bg-slate-300",
     fill: "fill-slate-300",
+  },
+  // ไตรมาสที่ไม่ต้องรายงานผล เช่น ไตรมาส 1 ปี 2569 ที่ยังไม่ได้ลงนาม MOU (ดู NO_REPORT_QUARTERS)
+  NOT_REQUIRED: {
+    label: "ไม่ต้องรายงาน",
+    badge: "bg-slate-50 text-slate-500 ring-slate-200",
+    dot: "bg-slate-200",
+    fill: "fill-slate-200",
   },
   NO_INDICATORS: {
     label: "ไม่มีตัวชี้วัด",
@@ -405,6 +414,7 @@ export async function getTrackingOverview(
   }
 
   const range = windowRange(fiscalYear.year, quarter, windows);
+  const reportRequired = isReportRequired(fiscalYear.year, quarter);
   const followByDept = new Map(followUps.map((f) => [f.departmentId, f]));
 
   type Acc = {
@@ -462,6 +472,7 @@ export async function getTrackingOverview(
 
     let state: ReportState;
     if (indicatorCount === 0) state = "NO_INDICATORS";
+    else if (!reportRequired) state = "NOT_REQUIRED";
     else if (submitted === indicatorCount) state = "REPORTED";
     else if (now > closeAt) state = "OVERDUE";
     else if (now < range.start && submitted === 0 && draft === 0) state = "NOT_DUE";
@@ -504,6 +515,7 @@ export async function getTrackingOverview(
     } else if (
       state !== "REPORTED" &&
       state !== "NO_INDICATORS" &&
+      state !== "NOT_REQUIRED" &&
       daysLeft !== null &&
       daysLeft <= fiscalYear.dueSoonDays
     ) {
@@ -545,7 +557,14 @@ export async function getTrackingOverview(
         dueAt: nearest,
       });
     }
-    if (a && a.missing > 0 && state !== "NOT_DUE" && state !== "NOT_REPORTED" && state !== "OVERDUE") {
+    if (
+      a &&
+      a.missing > 0 &&
+      state !== "NOT_DUE" &&
+      state !== "NOT_REQUIRED" &&
+      state !== "NOT_REPORTED" &&
+      state !== "OVERDUE"
+    ) {
       // ยังไม่รายงานเลย/เกินกำหนด แจ้งไปแล้วข้างบน ไม่ต้องแจ้งซ้ำว่าขาดข้อมูล
       alerts.push({
         ...base,
@@ -626,7 +645,7 @@ export async function getTrackingOverview(
   }
 
   const count = (s: ReportState) => rows.filter((r) => r.state === s).length;
-  const counted = rows.filter((r) => r.state !== "NO_INDICATORS");
+  const counted = rows.filter((r) => r.state !== "NO_INDICATORS" && r.state !== "NOT_REQUIRED");
   const scored = rows.filter((r) => r.score !== null);
   const comparable = rows.filter((r) => r.delta !== null);
 
