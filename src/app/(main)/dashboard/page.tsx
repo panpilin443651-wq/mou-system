@@ -26,6 +26,8 @@ import {
 } from "@/components/charts";
 import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
 import { DashboardTable, type DashboardRow } from "./dashboard-table";
+import { scoreBand } from "@/lib/score-bands";
+import { ScoreBandLegend, ScoreChip } from "@/components/score-band-legend";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ภาพรวม | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -305,6 +307,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <GaugeChart
               value={t.averageScore}
               max={5}
+              arcClass={scoreBand(t.averageScore)?.stroke ?? "stroke-brand-600"}
               threshold={year.passScore}
               valueLabel={formatScore(t.averageScore)}
               unitLabel={t.averageScore !== null ? `คะแนน (เต็ม 5) ณ ไตรมาส ${sq}` : `ไตรมาส ${quarter} ยังไม่มีคะแนน`}
@@ -417,7 +420,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                         {d.name}
                       </Link>
                     </td>
-                    <td className={`py-2 text-right font-semibold tabular-nums ${d.rank === 1 ? "text-emerald-700" : ""}`}>{formatScore(d.score)}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums"><ScoreChip score={d.score} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -458,6 +461,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       {/* ---- แถว 4 ---- */}
       <DashboardTable rows={tableRows} quarter={quarter} exportHref={`/api/export/summary?q=${quarter}`} />
+      <ScoreBandLegend className="rounded-lg bg-surface/95 px-4 py-2 shadow-sm" />
 
       <p className="rounded-lg bg-surface/95 px-4 py-3 text-xs text-slate-600 shadow-sm">
         ปีบัญชี {year.year} · คะแนนที่ได้ = คะแนนผลการดำเนินงานหลังหักคะแนน (ผลรวม คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100 แล้วหักตามที่ส่วนกลางกำหนด) คะแนนเต็ม 5

@@ -6,6 +6,8 @@ import { getViewFiscalYear } from "@/lib/view-year";
 import { formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
 import { formatPct } from "@/lib/plan";
 import { DEDUCTION_CATEGORIES, deductionLabel } from "@/lib/mou-scores";
+import { scoreBand, scoreChipClass } from "@/lib/score-bands";
+import { ScoreChip } from "@/components/score-band-legend";
 import { DeductionEditor } from "./deduction-editor";
 import {
   FOLLOW_UP_LABEL,
@@ -123,6 +125,7 @@ export default async function DepartmentDetailPage({
               : `เต็ม 5 · ลำดับที่ ${row.rank ?? "–"}${row.deduction > 0 ? ` · ก่อนหัก ${formatScore(row.grossScore)} หัก ${row.deduction.toFixed(4)}` : " · ไม่มีการหักคะแนน"}`
           }
           tone={row.pass === false ? "bad" : row.pass ? "good" : "default"}
+          accentClass={scoreBand(row.score)?.border}
         />
         <div className="rounded-xl border border-slate-200 bg-surface p-4 shadow-sm">
           <dt className="text-sm text-slate-600">ผลการประเมิน / เทียบปีก่อน</dt>
@@ -163,12 +166,12 @@ export default async function DepartmentDetailPage({
             <tbody>
               <tr className="border-b border-slate-100">
                 <td className="py-2 font-semibold">{year.year}</td>
-                <td className="py-2 text-right font-semibold tabular-nums">{formatScore(row.quarterScores[quarter - 1])}</td>
+                <td className="py-2 text-right font-semibold tabular-nums"><ScoreChip score={row.quarterScores[quarter - 1]} /></td>
               </tr>
               {detail.prevQuarterScores && overview.prevYear && (
                 <tr className="border-b border-slate-100 text-slate-600">
                   <td className="py-2">{overview.prevYear.year}</td>
-                  <td className="py-2 text-right tabular-nums">{formatScore(detail.prevQuarterScores[quarter - 1])}</td>
+                  <td className="py-2 text-right tabular-nums"><ScoreChip score={detail.prevQuarterScores[quarter - 1]} /></td>
                 </tr>
               )}
               {detail.prevQuarterScores && (() => {
@@ -242,7 +245,7 @@ export default async function DepartmentDetailPage({
                       {!ind.planConfirmed && <span className="mt-1 block text-xs text-amber-700">ยังไม่ส่งแผน</span>}
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                      {ind.score === null ? <span className="text-xs font-normal text-slate-500">ยังไม่ประเมิน</span> : ind.score.toFixed(2)}
+                      {ind.score === null ? <span className="text-xs font-normal text-slate-500">ยังไม่ประเมิน</span> : <span className={`inline-block rounded px-2 py-0.5 ${scoreChipClass(ind.score)}`}>{ind.score.toFixed(2)}</span>}
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       {formatScore(ind.weightedScore, 4)} <span className="text-slate-400">/ {ind.fullWeighted.toFixed(4)}</span>
@@ -275,7 +278,7 @@ export default async function DepartmentDetailPage({
                 {row.deduction > 0 && (
                   <tr className="bg-brand-50 font-semibold">
                     <td className="px-3 py-2.5" colSpan={8}>คะแนนผลการดำเนินงาน (หลังหักคะแนน)</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{formatScore(row.score, 4)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums"><ScoreChip score={row.score} digits={4} /></td>
                     <td />
                   </tr>
                 )}

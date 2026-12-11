@@ -14,6 +14,7 @@ import {
 } from "@/lib/tracking";
 import { EmptyState, QuarterTabs } from "@/components/tracking-ui";
 import { DepartmentTable, type TableRow } from "./department-table";
+import { ScoreBandLegend } from "@/components/score-band-legend";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "ติดตามผลรายส่วนงาน | ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน" };
@@ -112,10 +113,13 @@ export default async function DepartmentsPage({
       <DepartmentTable rows={rows} statuses={statuses} quarter={quarter} />
 
       {/* พื้นทึบ: ข้อความเล็กวางบนภาพพื้นหลังโดยตรงจะอ่านไม่ออก */}
-      <p className="rounded-lg bg-surface/95 px-4 py-3 text-xs text-slate-600 shadow-sm">
+      <div className="rounded-lg bg-surface/95 px-4 py-3 text-xs text-slate-600 shadow-sm">
+        <p>
         &quot;รายงานแล้ว&quot; = หัวหน้าส่วนงานกดส่งผลครบทุกตัวชี้วัดของไตรมาส · &quot;เกินกำหนด&quot; = เลยวันปิดรับผล (รวมวันที่ขยายให้เฉพาะส่วนงาน) แล้วยังส่งไม่ครบ ·
         คะแนน MOU = คะแนนผลการดำเนินงานหลังหักคะแนน (ผลรวม คะแนนรายตัวชี้วัด × น้ำหนัก ÷ 100 − หักคะแนน) เต็ม 5 · ผ่านเกณฑ์เมื่อ ≥ {year.passScore.toFixed(3)}
-      </p>
+        </p>
+        <ScoreBandLegend className="mt-2" />
+      </div>
     </div>
   );
 }

@@ -6,6 +6,8 @@
 // กราฟแท่งรายส่วนงานใช้ YearScoreChart เดิมของหน้าภาพรวม (ตามแบบที่ส่วนกลางกำหนด)
 // ============================================================================
 
+import { SCORE_BAND_LIST, scoreBandIndexOf } from "@/lib/score-bands";
+
 export type DonutSegment = {
   label: string;
   value: number;
@@ -345,15 +347,9 @@ export function Sparkline({ values, ariaLabel }: { values: number[]; ariaLabel: 
 }
 
 /** ช่วงคะแนนและสีตามคำอธิบายสีของกราฟคะแนนที่ส่วนกลางกำหนด (ชุดเดียวกับกราฟแท่งรายส่วนงาน) */
-export const SCORE_BANDS = [
-  { max: 1, label: "0.0 – 1.0", fill: "fill-[#e5383b]", dot: "bg-[#e5383b]" },
-  { max: 2, label: "1.1 – 2.0", fill: "fill-[#f97a42]", dot: "bg-[#f97a42]" },
-  { max: 3, label: "2.1 – 3.0", fill: "fill-[#fbd347]", dot: "bg-[#fbd347]" },
-  { max: 4, label: "3.1 – 4.0", fill: "fill-[#93cb67]", dot: "bg-[#93cb67]" },
-  { max: 5, label: "4.1 – 5.0", fill: "fill-[#0e9f6e]", dot: "bg-[#0e9f6e]" },
-] as const;
+// ใช้ชุดเดียวกับทั้งระบบ (lib/score-bands.ts) - dot = สีพื้น ใช้กับจุด/แถบ
+export const SCORE_BANDS = SCORE_BAND_LIST.map((b) => ({ max: b.max, label: b.label, name: b.name, fill: b.fill, dot: b.bg }));
 
 export function scoreBandIndex(score: number): number {
-  const i = SCORE_BANDS.findIndex((b) => score <= b.max);
-  return i < 0 ? SCORE_BANDS.length - 1 : i;
+  return scoreBandIndexOf(score);
 }

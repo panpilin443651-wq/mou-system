@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { DepartmentScoreRow } from "@/lib/department-scores";
+import { SCORE_BAND_LIST, scoreBandIndexOf } from "@/lib/score-bands";
 
 // ============================================================================
 // กราฟแท่งแนวนอน "ผลการประเมินคะแนนแต่ละส่วนงาน (เทียบปี)"
@@ -13,17 +14,11 @@ import type { DepartmentScoreRow } from "@/lib/department-scores";
 const MAX = 5;
 const TICKS = [0, 1, 2, 3, 4, 5];
 
-/** ช่วงคะแนนและสี ตามคำอธิบายสีของแบบ - ค่าบนสุดของแต่ละช่วงนับรวมในช่วงนั้น */
-const SCORE_BANDS = [
-  { max: 1, label: "0.0 – 1.0", name: "สีแดง", bar: "bg-[#e5383b]" },
-  { max: 2, label: "1.1 – 2.0", name: "สีส้ม", bar: "bg-[#f97a42]" },
-  { max: 3, label: "2.1 – 3.0", name: "สีเหลือง", bar: "bg-[#fbd347]" },
-  { max: 4, label: "3.1 – 4.0", name: "สีเขียวอ่อน", bar: "bg-[#93cb67]" },
-  { max: 5, label: "4.1 – 5.0", name: "สีเขียวเข้ม", bar: "bg-[#0e9f6e]" },
-] as const;
+/** ช่วงคะแนนและสี - ชุดเดียวกับทั้งระบบ (lib/score-bands.ts) */
+const SCORE_BANDS = SCORE_BAND_LIST.map((b) => ({ max: b.max, label: b.label, name: b.name, bar: b.bg }));
 
 function bandOf(score: number) {
-  return SCORE_BANDS.find((b) => score <= b.max) ?? SCORE_BANDS[SCORE_BANDS.length - 1];
+  return SCORE_BANDS[scoreBandIndexOf(score)];
 }
 
 const pct = (v: number) => `${(Math.min(MAX, Math.max(0, v)) / MAX) * 100}%`;
