@@ -9,7 +9,6 @@ import type { FormState } from "@/actions/users";
 // ต่างกันแค่ action ที่ส่งเข้ามา ค่าเริ่มต้น และช่องรหัสผ่าน (มีเฉพาะตอนสร้างใหม่)
 
 export type UserFormValues = {
-  email: string;
   employeeCode: string;
   name: string;
   role: "ADMIN" | "DEPT_USER" | "DEPT_HEAD" | "EXECUTIVE";
@@ -113,28 +112,10 @@ export function UserForm({
           </Field>
 
           <Field
-            label="อีเมล"
-            htmlFor="email"
-            required
-            hint="ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ ห้ามซ้ำกับบัญชีอื่น"
-          >
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoComplete="off"
-              defaultValue={initial.email}
-              className={inputClass}
-            />
-          </Field>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
             label="รหัสพนักงาน (4 หลัก)"
             htmlFor="employeeCode"
-            hint="ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ ห้ามซ้ำกับบัญชีอื่น · เว้นว่างได้ ผู้ใช้จะเข้าด้วยอีเมลแทน"
+            required
+            hint="ใช้เป็นชื่อผู้ใช้ตอนเข้าสู่ระบบ ห้ามซ้ำกับบัญชีอื่น"
           >
             <input
               id="employeeCode"
@@ -143,6 +124,7 @@ export function UserForm({
               inputMode="numeric"
               pattern="[0-9]{4}"
               maxLength={4}
+              required
               autoComplete="off"
               placeholder="เช่น 0123"
               title="ตัวเลข 4 หลัก"

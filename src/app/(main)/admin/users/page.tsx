@@ -58,7 +58,7 @@ export default async function UsersPage({
 
       {sp.created && (
         <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-ink">
-          สร้างบัญชีผู้ใช้เรียบร้อยแล้ว อย่าลืมแจ้งอีเมลและรหัสผ่านให้เจ้าตัว
+          สร้างบัญชีผู้ใช้เรียบร้อยแล้ว อย่าลืมแจ้งรหัสพนักงานและรหัสผ่านให้เจ้าตัว
         </p>
       )}
       {sp.updated && (
@@ -86,7 +86,6 @@ export default async function UsersPage({
             <tr className="border-b border-slate-200 text-left text-slate-600">
               <th className="px-4 py-2.5 font-medium">ชื่อ-นามสกุล</th>
               <th className="whitespace-nowrap px-3 py-2.5 font-medium">รหัสพนักงาน</th>
-              <th className="px-3 py-2.5 font-medium">อีเมล</th>
               <th className="px-3 py-2.5 font-medium">LINE</th>
               <th className="px-3 py-2.5 font-medium">สิทธิ์</th>
               <th className="px-3 py-2.5 font-medium">สังกัด</th>
@@ -113,7 +112,6 @@ export default async function UsersPage({
                 <td className="px-3 py-2.5 tabular-nums text-slate-600">
                   {u.employeeCode ?? <span className="text-amber-700">ยังไม่กำหนด</span>}
                 </td>
-                <td className="px-3 py-2.5 text-slate-600">{u.email}</td>
                 <td className="whitespace-nowrap px-3 py-2.5">
                   {u.lineUserId ? (
                     <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">เชื่อมต่อแล้ว</span>

@@ -8,6 +8,7 @@ import {
 } from "@/lib/dashboard";
 import { formatThaiDate, formatThaiDateTime } from "@/lib/datetime";
 import { getViewFiscalYear } from "@/lib/view-year";
+import { isInternalLoginEmail } from "@/lib/validation";
 import {
   FOLLOW_UP_LABEL,
   REPORT_STATE_META,
@@ -88,7 +89,7 @@ export async function GET(request: Request) {
     [`ผ่าน / ไม่ผ่านเกณฑ์ (≥ ${tYear?.passScore ?? "-"})`, `${tracking.totals.passed} / ${tracking.totals.failed}`],
     ["คะแนนเพิ่มขึ้น / ลดลงจากปีก่อน", `${tracking.totals.improved} / ${tracking.totals.declined}`],
     ["วันเวลาที่ออกรายงาน", formatThaiDateTime(new Date())],
-    ["ผู้ออกรายงาน", `${user.name} (${user.email})`],
+    ["ผู้ออกรายงาน", isInternalLoginEmail(user.email) ? user.name : `${user.name} (${user.email})`],
   ];
   for (const [label, value] of rows) overview.addRow({ label, value });
 

@@ -89,21 +89,30 @@ export type IndicatorInput = z.infer<typeof indicatorSchema>;
 /** รหัสพนักงาน: ตัวเลข 4 หลักพอดี (เช่น 0123) */
 export const EMPLOYEE_CODE = /^\d{4}$/;
 
+// ระบบยืนยันตัวตน (Supabase Auth) ต้องมีอีเมลประจำบัญชี แต่ผู้ใช้เข้าสู่ระบบด้วยรหัสพนักงาน
+// บัญชีที่สร้างหลังเอาช่องอีเมลออกจึงใช้อีเมลภายในที่ระบบสร้างจากรหัสพนักงาน ไม่มีใครส่งเมลไปที่นี่
+// และไม่แสดงให้ผู้ใช้เห็น (บัญชีเก่าที่มีอีเมลจริงยังใช้อีเมลเดิม)
+const INTERNAL_EMAIL_DOMAIN = "login.mou.internal";
+
+/** อีเมลภายในสำหรับ Supabase Auth ของบัญชีที่มีรหัสพนักงาน */
+export function internalLoginEmail(employeeCode: string): string {
+  return `emp${employeeCode}@${INTERNAL_EMAIL_DOMAIN}`;
+}
+
+/** อีเมลนี้เป็นอีเมลภายในที่ระบบสร้างเอง (ไม่ใช่อีเมลจริงของผู้ใช้) หรือไม่ */
+export function isInternalLoginEmail(email: string): boolean {
+  return email.toLowerCase().endsWith(`@${INTERNAL_EMAIL_DOMAIN}`);
+}
+
 export const userSchema = z
   .object({
-    email: z
-      .string()
-      .trim()
-      .min(1, "กรุณากรอกอีเมล")
-      .email("รูปแบบอีเมลไม่ถูกต้อง")
-      .transform((v) => v.toLowerCase()),
     name: z.string().trim().min(2, "กรุณากรอกชื่อ-นามสกุล").max(150, "ชื่อยาวเกินไป"),
-    /// รหัสพนักงาน 4 หลัก (ใช้เข้าสู่ระบบ) - เว้นว่างได้ในช่วงเปลี่ยนผ่าน ผู้ใช้จะเข้าด้วยอีเมลแทน
+    /// รหัสพนักงาน 4 หลัก = ชื่อผู้ใช้ตอนเข้าสู่ระบบ (บังคับกรอก ไม่มีช่องอีเมลในฟอร์มแล้ว)
     employeeCode: z
       .string()
       .trim()
-      .refine((v) => v === "" || EMPLOYEE_CODE.test(v), "รหัสพนักงานต้องเป็นตัวเลข 4 หลัก")
-      .transform((v) => (v === "" ? null : v)),
+      .min(1, "กรุณากรอกรหัสพนักงาน")
+      .refine((v) => EMPLOYEE_CODE.test(v), "รหัสพนักงานต้องเป็นตัวเลข 4 หลัก"),
     role: z.enum(["ADMIN", "DEPT_USER", "DEPT_HEAD", "EXECUTIVE"]),
     departmentId: z
       .string()

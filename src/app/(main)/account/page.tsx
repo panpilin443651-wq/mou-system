@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { PasswordForm } from "./password-form";
 import { LineLinkCard } from "./line-link-card";
 import { formatThaiDateTime } from "@/lib/datetime";
+import { isInternalLoginEmail } from "@/lib/validation";
 import { isLinePushEnabled, lineAddFriendQr, lineAddFriendUrl, lineBasicId } from "@/lib/line";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +43,13 @@ export default async function AccountPage() {
               {me?.employeeCode ?? <span className="font-normal text-amber-700">ยังไม่กำหนด (เข้าสู่ระบบด้วยอีเมล)</span>}
             </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-slate-600">อีเมล</dt>
-            <dd className="break-all font-medium">{user.email}</dd>
-          </div>
+          {/* บัญชีใหม่ใช้อีเมลภายในที่ระบบสร้างจากรหัสพนักงาน ไม่ต้องแสดง - แสดงเฉพาะบัญชีเก่าที่มีอีเมลจริง */}
+          {!isInternalLoginEmail(user.email) && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-600">อีเมล</dt>
+              <dd className="break-all font-medium">{user.email}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-4">
             <dt className="text-slate-600">สิทธิ์</dt>
             <dd className="font-medium">{ROLE_LABEL[user.role]}</dd>

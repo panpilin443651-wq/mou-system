@@ -32,7 +32,6 @@ export default async function NewUserPage() {
         departments={departments}
         withPassword
         initial={{
-          email: "",
           employeeCode: "",
           name: "",
           role: "DEPT_USER",

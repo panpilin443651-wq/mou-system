@@ -6,7 +6,13 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { canManageSystem, isDepartmentRole } from "@/lib/permissions";
-import { userSchema, initialPasswordSchema, firstError } from "@/lib/validation";
+import {
+  userSchema,
+  initialPasswordSchema,
+  firstError,
+  internalLoginEmail,
+  isInternalLoginEmail,
+} from "@/lib/validation";
 import { writeAudit, diffFields } from "@/lib/audit";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -27,7 +33,6 @@ export type FormState = { error: string | null; success?: boolean };
 /** อ่านค่าจากฟอร์มผู้ใช้แล้วตรวจด้วย Zod */
 function parseUserForm(formData: FormData) {
   return userSchema.safeParse({
-    email: formData.get("email") ?? "",
     name: formData.get("name") ?? "",
     employeeCode: formData.get("employeeCode") ?? "",
     role: formData.get("role") ?? "DEPT_USER",
@@ -85,25 +90,28 @@ export async function createUserAction(
     return { error: "ไม่พบส่วนงานที่เลือก" };
   }
 
-  if (await db.user.findUnique({ where: { email: input.email }, select: { id: true } })) {
-    return { error: `อีเมล "${input.email}" ถูกใช้ไปแล้ว` };
+  if (await employeeCodeTaken(input.employeeCode)) {
+    return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
   }
-  if (input.employeeCode && (await employeeCodeTaken(input.employeeCode))) {
+
+  // ผู้ใช้เข้าสู่ระบบด้วยรหัสพนักงาน แต่ Supabase Auth ต้องมีอีเมล จึงใช้อีเมลภายในที่สร้างจากรหัส
+  const email = internalLoginEmail(input.employeeCode);
+  if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
     return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
   }
 
   // สร้างบัญชีใน Supabase ก่อน (เก็บรหัสผ่าน) แล้วค่อยสร้างในตาราง User (เก็บสิทธิ์)
-  // email_confirm: true = ไม่ต้องให้ผู้ใช้กดยืนยันอีเมล เพราะส่วนกลางเป็นคนสร้างให้เอง
+  // email_confirm: true = ไม่ต้องยืนยันอีเมล เพราะส่วนกลางเป็นคนสร้างให้เอง (และไม่มีการส่งเมลจริง)
   const admin = createSupabaseAdminClient();
   const { data: authData, error: authError } = await admin.auth.admin.createUser({
-    email: input.email,
+    email,
     password,
     email_confirm: true,
   });
   if (authError || !authData.user) {
     if (authError?.code === "email_exists") {
       return {
-        error: `อีเมล "${input.email}" มีบัญชีใน Supabase อยู่แล้ว (แต่ยังไม่มีในระบบนี้) ลบบัญชีนั้นที่ Supabase Dashboard ก่อน หรือใช้อีเมลอื่น`,
+        error: `รหัสพนักงาน "${input.employeeCode}" มีบัญชีใน Supabase อยู่แล้ว (แต่ยังไม่มีในระบบนี้) ลบบัญชี ${email} ที่ Supabase Dashboard ก่อน`,
       };
     }
     console.error("สร้างบัญชี Supabase ไม่สำเร็จ:", authError);
@@ -115,7 +123,7 @@ export async function createUserAction(
     const created = await db.user.create({
       data: {
         authId: authData.user.id,
-        email: input.email,
+        email,
         name: input.name,
         employeeCode: input.employeeCode,
         role: input.role,
@@ -129,7 +137,7 @@ export async function createUserAction(
     // สร้างในตาราง User ไม่ได้ ลบบัญชีใน Supabase ทิ้ง ไม่ให้เหลือบัญชีที่ไม่มีเจ้าของ
     await admin.auth.admin.deleteUser(authData.user.id).catch(() => {});
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: "อีเมลหรือรหัสพนักงานซ้ำกับบัญชีอื่น" };
+      return { error: "รหัสพนักงานซ้ำกับบัญชีอื่น" };
     }
     throw error;
   }
@@ -140,7 +148,7 @@ export async function createUserAction(
     action: "USER_CREATE",
     entity: "User",
     entityId: newId,
-    detail: { email: input.email, name: input.name, employeeCode: input.employeeCode, role: input.role },
+    detail: { name: input.name, employeeCode: input.employeeCode, role: input.role },
   });
 
   revalidatePath("/admin/users");
@@ -183,28 +191,29 @@ export async function updateUserAction(
 
   const departmentId = isDepartmentRole(input.role) ? input.departmentId : null;
 
-  if (input.employeeCode && (await employeeCodeTaken(input.employeeCode, userId))) {
+  if (await employeeCodeTaken(input.employeeCode, userId)) {
     return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
   }
 
-  // เปลี่ยนอีเมล ต้องเปลี่ยนที่ Supabase ด้วย เพราะผู้ใช้ login ด้วยอีเมลที่อยู่ใน Supabase
-  if (input.email !== existing.email) {
-    const taken = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
-    if (taken) return { error: `อีเมล "${input.email}" ถูกใช้ไปแล้ว` };
+  // ฟอร์มไม่มีช่องอีเมลแล้ว: บัญชีเก่าที่มีอีเมลจริงคงอีเมลเดิม
+  // บัญชีที่ใช้อีเมลภายใน (สร้างจากรหัสพนักงาน) ถ้าเปลี่ยนรหัส ต้องเปลี่ยนอีเมลภายในตาม
+  // ไม่งั้นรหัสเดิมที่ว่างลงจะเอาไปสร้างบัญชีใหม่ไม่ได้ เพราะอีเมลภายในซ้ำ
+  const email =
+    isInternalLoginEmail(existing.email) && input.employeeCode !== existing.employeeCode
+      ? internalLoginEmail(input.employeeCode)
+      : existing.email;
+  if (email !== existing.email) {
+    const taken = await db.user.findUnique({ where: { email }, select: { id: true } });
+    if (taken) return { error: `รหัสพนักงาน "${input.employeeCode}" ถูกใช้ไปแล้ว` };
 
     if (existing.authId) {
       const { error } = await createSupabaseAdminClient().auth.admin.updateUserById(
         existing.authId,
-        { email: input.email, email_confirm: true },
+        { email, email_confirm: true },
       );
       if (error) {
-        console.error("เปลี่ยนอีเมลใน Supabase ไม่สำเร็จ:", error);
-        return {
-          error:
-            error.code === "email_exists"
-              ? `อีเมล "${input.email}" มีบัญชีใน Supabase อยู่แล้ว`
-              : "เปลี่ยนอีเมลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
-        };
+        console.error("เปลี่ยนอีเมลภายในของ Supabase ไม่สำเร็จ:", error);
+        return { error: "เปลี่ยนรหัสพนักงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };
       }
     }
   }
@@ -213,7 +222,7 @@ export async function updateUserAction(
     await db.user.update({
       where: { id: userId },
       data: {
-        email: input.email,
+        email,
         name: input.name,
         employeeCode: input.employeeCode,
         role: input.role,
@@ -223,7 +232,7 @@ export async function updateUserAction(
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: "อีเมลหรือรหัสพนักงานซ้ำกับบัญชีอื่น" };
+      return { error: "รหัสพนักงานซ้ำกับบัญชีอื่น" };
     }
     throw error;
   }
@@ -238,7 +247,7 @@ export async function updateUserAction(
       isActive: existing.isActive,
     },
     {
-      email: input.email,
+      email,
       name: input.name,
       employeeCode: input.employeeCode,
       role: input.role,
