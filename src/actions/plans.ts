@@ -37,6 +37,7 @@ import {
   PLAN_SECTION_ITEM_LABEL,
   formatPlanNumber,
   isPlanComplete,
+  missingEvidence,
   planLevelGroups,
   planRowLabel,
   sumMonths,
@@ -215,6 +216,7 @@ export async function savePlanAction(
       unit: true,
       planMonths: true,
       actualMonths: true,
+      _count: { select: { attachments: true } },
     },
   });
 
@@ -276,6 +278,8 @@ export async function savePlanAction(
   const updates: Prisma.PrismaPromise<unknown>[] = [];
   /** รายการที่ค่าเป้าหมายไม่ตรงกับรวมแผนทั้งปี - มีแม้แต่รายการเดียวก็ไม่บันทึกทั้งตาราง */
   const mismatches: string[] = [];
+  /** ขั้นตอนที่กรอกผลแล้วแต่ยังไม่แนบหลักฐาน - มีแม้แต่ขั้นตอนเดียวก็ไม่บันทึก */
+  const noEvidence: string[] = [];
 
   for (const row of rows) {
     // โครงแผนส่งมาจากหน้าแผน ผลส่งมาจากหน้ารายงานผล ส่วนที่ไม่ถูกส่งมาปล่อยไว้ตามเดิม
@@ -326,7 +330,11 @@ export async function savePlanAction(
           error: `${label}ลำดับ ${row.sortOrder}: ช่องตัวเลขรายเดือนกรอกได้เฉพาะตัวเลข`,
         };
       }
-      data.actualMonths = keepLocked(actualMonths, toMonths(row.actualMonths), locks.actual);
+      const finalActual = keepLocked(actualMonths, toMonths(row.actualMonths), locks.actual);
+      data.actualMonths = finalActual;
+      if (missingEvidence(row.section, finalActual, row._count.attachments)) {
+        noEvidence.push(`${label}ลำดับ ${planRowLabel(row)}`);
+      }
       data.causeNote = parsed.data.causeNote;
       data.correctiveAction = parsed.data.correctiveAction;
     }
@@ -339,6 +347,13 @@ export async function savePlanAction(
   if (mismatches.length > 0 && intent !== "unlock") {
     return {
       error: `บันทึกแผนไม่ได้ ค่าเป้าหมายไม่ตรงกับรวมแผนทั้งปี: ${mismatches.join(" · ")}`,
+    };
+  }
+
+  // ขั้นตอนที่กรอกผลแล้ว (ดำเนินการแล้ว) ต้องแนบหลักฐาน (หน้าเว็บเด้งเตือนก่อนแล้ว นี่คือด่านจริง)
+  if (noEvidence.length > 0) {
+    return {
+      error: `บันทึกผลไม่ได้ ขั้นตอนที่ดำเนินการแล้วต้องแนบหลักฐานประกอบผลการดำเนินงานอย่างน้อย 1 ไฟล์: ${noEvidence.join(" · ")}`,
     };
   }
 

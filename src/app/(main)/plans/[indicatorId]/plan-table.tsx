@@ -52,6 +52,7 @@ import {
   formatPlanNumber,
   LEVEL_REPORT_MAX_WORDS,
   countWords,
+  missingEvidence,
   monthQuarter,
   planRowLabel,
   sumMonths,
@@ -472,6 +473,7 @@ export function PlanTable({
   // ค่าเป้าหมายต้องเท่ากับรวมแผนทั้งปี ไม่ตรงแม้แต่รายการเดียวก็เด้งเตือนและไม่ส่งฟอร์ม
   // (เซิร์ฟเวอร์ตรวจซ้ำและปฏิเสธเหมือนกัน) ยกเว้นปุ่มปลดล็อกแผนของส่วนกลาง
   const checkTargets = (e: React.FormEvent<HTMLFormElement>) => {
+    if (editResults) return checkEvidence(e);
     if (!editStructure) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     if (submitter?.value === "unlock") return;
@@ -488,6 +490,20 @@ export function PlanTable({
     e.preventDefault();
     window.alert(
       `บันทึกแผนไม่ได้\n\nค่าเป้าหมายต้องเท่ากับรวมแผนทั้งปี (ต.ค. – ก.ย.) กรุณาแก้รายการต่อไปนี้:\n${problems.join("\n")}`,
+    );
+  };
+
+  // หน้ารายงานผล: ขั้นตอนที่กรอกผลแล้ว (ดำเนินการแล้ว) ต้องแนบหลักฐานก่อนบันทึก (เซิร์ฟเวอร์ตรวจซ้ำ)
+  const checkEvidence = (e: React.FormEvent<HTMLFormElement>) => {
+    const problems = data
+      .filter((r) => access.row(r))
+      .filter((r) => missingEvidence(r.section, r.actual.map(toNum), filesByRow.get(r.id)?.length ?? 0))
+      .map((r) => `• ${PLAN_SECTION_ITEM_LABEL[r.section]}ลำดับ ${planRowLabel(r)}`);
+    if (problems.length === 0) return;
+
+    e.preventDefault();
+    window.alert(
+      `บันทึกผลไม่ได้\n\nขั้นตอนที่ดำเนินการแล้ว (กรอกผลมากกว่า 0) ต้องแนบหลักฐานประกอบผลการดำเนินงานอย่างน้อย 1 ไฟล์ กรุณาแนบไฟล์ที่:\n${problems.join("\n")}`,
     );
   };
 
@@ -1515,6 +1531,7 @@ function RowPair({
             files={files}
             canEdit={canEdit}
             actionPlanId={row.id}
+            required={canEdit && missingEvidence(row.section, row.actual.map(toNum), files.length)}
           />
         </td>
       </tr>
@@ -1549,14 +1566,22 @@ function EvidenceFiles({
   files,
   canEdit,
   actionPlanId,
+  required,
 }: {
   files: PlanFile[];
   canEdit: boolean;
   actionPlanId: string;
+  /** กรอกผลแล้วแต่ยังไม่แนบ - บันทึกไม่ได้จนกว่าจะแนบ */
+  required: boolean;
 }) {
   const full = files.length >= MAX_PLAN_FILES_PER_ROW;
   return (
     <div className="space-y-1.5">
+      {required && (
+        <p role="alert" className="rounded bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+          ดำเนินการแล้ว ต้องแนบหลักฐาน
+        </p>
+      )}
       {files.length === 0 && !canEdit && (
         <p className="text-xs text-slate-400">ไม่มีไฟล์แนบ</p>
       )}

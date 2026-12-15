@@ -173,6 +173,20 @@ export function targetMismatch(targetValue: number | null, planMonths: MonthValu
   return round(targetValue) !== round(sumMonths(planMonths));
 }
 
+/**
+ * ขั้นตอนการดำเนินงานที่กรอกผลแล้ว (ผลเดือนใดเดือนหนึ่งมากกว่า 0) ต้องแนบหลักฐานอย่างน้อย 1 ไฟล์
+ *
+ * ใช้ทั้งหน้าเว็บ (เด้งแจ้งเตือนก่อนบันทึก) และ savePlanAction (ปฏิเสธการบันทึก)
+ * เฉพาะตาราง STEP - ตารางเป้าหมายตัวชี้วัดไม่บังคับ
+ */
+export function missingEvidence(
+  section: PlanSection,
+  actualMonths: MonthValues,
+  fileCount: number,
+): boolean {
+  return section === "STEP" && fileCount === 0 && actualMonths.some((v) => v !== null && v > 0);
+}
+
 /** "รายงานผลการดำเนินงานของระดับ" เขียนได้ไม่เกินกี่คำ */
 export const LEVEL_REPORT_MAX_WORDS = 10_000;
 
