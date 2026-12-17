@@ -1,5 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { ApiError, FinishReason, GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import type { PlanSection } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -14,7 +13,7 @@ import {
 import { COMMENT_MAX_LENGTH } from "@/lib/review-comments";
 
 // ============================================================================
-// AI ผู้ช่วย (Claude) - สองบทบาท
+// AI ผู้ช่วย (Google Gemini) - สองบทบาท
 // ============================================================================
 //   ผู้รายงาน: ร่างรายงานผลรายระดับ + สาเหตุ/แนวทางแก้ไขของขั้นตอนที่ผลไม่ถึงแผน
 //   ผู้ตรวจ (ส่วนกลาง): ตรวจแผนหรือผลรายไตรมาส แล้วร่างข้อสังเกต กปม. รายขั้นตอนสำหรับตีกลับ
@@ -22,20 +21,23 @@ import { COMMENT_MAX_LENGTH } from "@/lib/review-comments";
 // AI แค่ "ร่าง" - ไม่บันทึกอะไรลงฐานข้อมูลเอง ผู้ใช้ต้องอ่าน แก้ แล้วกดบันทึก/ตีกลับเองทุกครั้ง
 // ข้อมูลที่ส่งให้ AI คือข้อมูลตัวชี้วัด แผน และผลของตัวชี้วัดนั้นเท่านั้น ไม่มีชื่อหรือข้อมูลส่วนตัวของผู้ใช้
 //
-// ต้องตั้งค่า ANTHROPIC_API_KEY (Vercel → Settings → Environment Variables)
+// ต้องตั้งค่า GEMINI_API_KEY (Vercel → Settings → Environment Variables) - สร้างคีย์ที่ aistudio.google.com
 // ไม่ได้ตั้ง = ปุ่ม AI ไม่แสดง ระบบส่วนอื่นทำงานตามปกติ
+// เปลี่ยนรุ่นโมเดลได้ด้วย GEMINI_MODEL (ค่าตั้งต้น gemini-3.8-flash)
+//
+// คีย์จากโปรเจกต์ที่ยังไม่เปิด billing = แพ็กเกจฟรี: Google นำข้อมูลที่ส่งไปใช้พัฒนาผลิตภัณฑ์ได้
+// และพนักงาน Google อาจอ่านข้อมูล · เปิด billing แล้ว Google ไม่นำข้อมูลไปใช้
 // ============================================================================
 
-const MODEL = "claude-opus-5-5";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 
 export function isAiEnabled(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return Boolean(process.env.GEMINI_API_KEY);
 }
 
-let client: Anthropic | null = null;
-function getClient(): Anthropic {
-  // timeout ต่ำกว่า maxDuration ของ route (300 วินาที) จะได้ตอบข้อความภาษาไทยได้ก่อนโดนตัด
-  client ??= new Anthropic({ timeout: 240_000, maxRetries: 1 });
+let client: GoogleGenAI | null = null;
+function getClient(): GoogleGenAI {
+  client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   return client;
 }
 
@@ -183,7 +185,7 @@ export function aiRowLabels(
 }
 
 // ----------------------------------------------------------------------------
-// เรียก Claude
+// เรียก Gemini
 // ----------------------------------------------------------------------------
 
 const BASE_RULES = `คุณเป็นผู้ช่วยของระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลง (MOU) ของการยางแห่งประเทศไทย (กยท.)
@@ -196,38 +198,61 @@ const BASE_RULES = `คุณเป็นผู้ช่วยของระบ
 
 class AiError extends Error {}
 
-async function runClaude<T extends z.ZodType>(system: string, prompt: string, schema: T): Promise<z.infer<T>> {
+/** แปลง zod เป็น JSON Schema ให้ Gemini ตอบเป็น JSON ตามโครงนี้ ($schema ตัดออก Gemini ไม่รับ) */
+function toResponseSchema(schema: z.ZodType): unknown {
+  const json = z.toJSONSchema(schema) as Record<string, unknown>;
+  delete json.$schema;
+  return json;
+}
+
+async function runAi<T extends z.ZodType>(system: string, prompt: string, schema: T): Promise<z.infer<T>> {
   let response;
   try {
-    response = await getClient().beta.messages.parse({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
-      system,
-      messages: [{ role: "user", content: prompt }],
+    response = await getClient().models.generateContent({
+      model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+      contents: prompt,
+      config: {
+        systemInstruction: system,
+        responseMimeType: "application/json",
+        responseJsonSchema: toResponseSchema(schema),
+        maxOutputTokens: 32_000,
+        // ต่ำกว่า maxDuration ของ route (300 วินาที) จะได้ตอบข้อความภาษาไทยได้ก่อนโดนตัด
+        httpOptions: { timeout: 240_000 },
+      },
     });
   } catch (error) {
-    console.error("[ai] เรียก Claude ไม่สำเร็จ:", error);
-    if (error instanceof Anthropic.AuthenticationError) {
-      throw new AiError("ตั้งค่า ANTHROPIC_API_KEY ไม่ถูกต้อง กรุณาแจ้งผู้ดูแลระบบ");
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      throw new AiError("มีการใช้ AI มากเกินไปในขณะนี้ กรุณารอสักครู่แล้วลองใหม่");
-    }
-    if (error instanceof Anthropic.APIConnectionTimeoutError) {
-      throw new AiError("AI ใช้เวลานานเกินไป กรุณาลองใหม่อีกครั้ง");
+    console.error("[ai] เรียก Gemini ไม่สำเร็จ:", error);
+    if (error instanceof ApiError) {
+      if (error.status === 400 || error.status === 401 || error.status === 403) {
+        throw new AiError("ตั้งค่า GEMINI_API_KEY หรือรุ่นโมเดลไม่ถูกต้อง กรุณาแจ้งผู้ดูแลระบบ");
+      }
+      if (error.status === 429) {
+        throw new AiError("ใช้ AI ครบโควตาแล้วในขณะนี้ กรุณารอสักครู่หรือลองใหม่พรุ่งนี้");
+      }
     }
     throw new AiError("AI ตอบกลับไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
   }
-  if (response.stop_reason === "refusal") {
+
+  const finish = response.candidates?.[0]?.finishReason;
+  if (response.promptFeedback?.blockReason || finish === FinishReason.SAFETY) {
     throw new AiError("AI ไม่สามารถช่วยกับข้อมูลชุดนี้ได้ กรุณาเขียนเอง");
   }
-  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
+  if (finish === FinishReason.MAX_TOKENS) {
     throw new AiError("AI ตอบกลับไม่ครบ กรุณาลองใหม่อีกครั้ง");
   }
-  return response.parsed_output;
+  let json: unknown;
+  try {
+    json = JSON.parse(response.text ?? "");
+  } catch {
+    console.error("[ai] Gemini ตอบไม่ใช่ JSON:", response.text?.slice(0, 500));
+    throw new AiError("AI ตอบกลับไม่ครบ กรุณาลองใหม่อีกครั้ง");
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    console.error("[ai] Gemini ตอบไม่ตรงรูปแบบ:", parsed.error.issues.slice(0, 5));
+    throw new AiError("AI ตอบกลับไม่ครบ กรุณาลองใหม่อีกครั้ง");
+  }
+  return parsed.data;
 }
 
 export function aiErrorMessage(error: unknown): string {
@@ -241,7 +266,7 @@ export function aiErrorMessage(error: unknown): string {
 const draftSchema = z.object({
   summary: z.string().describe("สรุปสั้นๆ 1-3 ประโยค ว่าร่างอะไรให้ และผู้รายงานต้องตรวจหรือเติมอะไรต่อ"),
   levelReports: z
-    .array(z.object({ level: z.number().int(), text: z.string() }))
+    .array(z.object({ level: z.number().int().min(1).max(6), text: z.string() }))
     .describe("ร่างรายงานผลการดำเนินงานของแต่ละระดับ (level ตามที่กำกับไว้)"),
   rows: z
     .array(z.object({ rowId: z.string(), causeNote: z.string(), correctiveAction: z.string() }))
@@ -263,7 +288,7 @@ export async function draftReport(
 - rows: เฉพาะบรรทัดที่ผลสะสมต่ำกว่าแผน ร่างสาเหตุ (ไม่เกิน 500 ตัวอักษร) และแนวทางแก้ไขที่ทำได้จริง (ไม่เกิน 500 ตัวอักษร)
   สาเหตุที่ไม่รู้จากข้อมูล ให้เขียนเป็น [ระบุสาเหตุ เช่น ...] ห้ามเดา
 - warnings: บรรทัดที่มีผลแต่ไม่มีหลักฐานแนบ ผลรายเดือนที่ยังว่าง หรือตัวเลขที่ดูผิดปกติ`;
-  const result = await runClaude(system, data, draftSchema);
+  const result = await runAi(system, data, draftSchema);
 
   // กันข้อความที่ AI อ้างบรรทัด/ระดับที่ไม่มีจริง และตัดความยาวให้ไม่เกินที่ช่องรับได้
   const rowIds = new Set(indicator.plans.map((p) => p.id));
@@ -319,7 +344,7 @@ export async function reviewSubmission(
 ${checklist}
 - รายงานเฉพาะประเด็นที่ต้องแก้จริง เรียงจากสำคัญมากไปน้อย ถ้าไม่มีประเด็นให้ issues ว่างและ verdict = ok
 - comment แต่ละข้อไม่เกิน 400 ตัวอักษร เขียนถึงผู้รายงาน บอกว่าต้องแก้อะไร ไม่ต้องขึ้นต้นด้วยคำทักทาย`;
-  const result = await runClaude(system, data, reviewSchema);
+  const result = await runAi(system, data, reviewSchema);
 
   const rowIds = new Set(indicator.plans.map((p) => p.id));
   return {
