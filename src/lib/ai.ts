@@ -400,3 +400,82 @@ ${checklist}
     })),
   };
 }
+
+// ----------------------------------------------------------------------------
+// บทบาทที่ 3: ช่วยผู้รายงาน ร่างแผนการดำเนินงานให้สอดคล้องกับค่าเกณฑ์
+// ----------------------------------------------------------------------------
+// AI เสนอรายการเป้าหมายตัวชี้วัด + ขั้นตอนการดำเนินงานรายระดับ พร้อมแผนรายเดือน
+// ผู้ใช้เลือกรายการแล้วกด "เพิ่มลงแผน" (actions/ai-plan.ts) จึงเพิ่มเป็นบรรทัดร่างในแผน - ยังไม่ส่งแผน
+// ค่าเป้าหมาย = ผลรวมแผนรายเดือนเสมอ (คำนวณเอง ไม่เชื่อ AI) จึงผ่านกฎ "ค่าเป้าหมายต้องเท่ากับรวมแผนทั้งปี"
+// เดือนที่ล็อกแล้ว (ไตรมาสที่ผ่านไป) ไม่ใส่แผน เพราะผู้รายงานจะแก้เดือนนั้นไม่ได้อีก
+
+export const planDraftItemSchema = z.object({
+  section: z.enum(["TARGET", "STEP"]),
+  level: z.number().int().min(1).max(6).nullable().describe("ระดับค่าเกณฑ์ของขั้นตอน (STEP) · TARGET = null"),
+  title: z.string(),
+  unit: z.string(),
+  months: z.array(z.number().nullable()).describe("แผนรายเดือน 12 ช่อง ต.ค.→ก.ย. · null = ไม่มีแผนเดือนนั้น"),
+});
+const planDraftSchema = z.object({
+  summary: z.string().describe("สรุปสั้นๆ ว่าร่างอะไรให้ และผู้รายงานต้องตรวจหรือแก้อะไรต่อ"),
+  items: z.array(planDraftItemSchema),
+  notes: z.array(z.string()).describe("ข้อควรระวัง เช่น ระดับที่ข้อมูลเกณฑ์ไม่ชัด หรือตัวเลขที่ต้องยืนยัน"),
+});
+export type PlanDraftItem = z.infer<typeof planDraftItemSchema> & { targetValue: number | null };
+export type PlanDraft = { summary: string; notes: string[]; items: PlanDraftItem[] };
+
+/**
+ * ทำรายการแผนให้ถูกรูปแบบก่อนแสดง/บันทึก - ใช้ทั้งตอน AI ตอบ และตอนกดเพิ่มลงแผน (ไม่เชื่อค่าจากเบราว์เซอร์)
+ * ตัดระดับที่ไม่มีจริง ล้างเดือนที่ล็อก ตัดความยาวให้พอดีช่อง และคิดค่าเป้าหมายจากผลรวมแผนรายเดือน
+ */
+export function normalizePlanItems(
+  items: z.infer<typeof planDraftItemSchema>[],
+  levels: number[],
+  lockedMonths: boolean[],
+): PlanDraftItem[] {
+  const out: PlanDraftItem[] = [];
+  for (const item of items) {
+    const level = item.section === "STEP" ? item.level : null;
+    if (item.section === "STEP" && (level === null || !levels.includes(level))) continue;
+    const title = item.title.trim().slice(0, 500);
+    if (!title) continue;
+    const months = Array.from({ length: 12 }, (_, i) => {
+      const v = item.months[i];
+      return lockedMonths[i] || typeof v !== "number" || !Number.isFinite(v) || v <= 0 ? null : Math.round(v * 100) / 100;
+    });
+    const total = months.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+    out.push({
+      section: item.section,
+      level,
+      title,
+      unit: item.unit.trim().slice(0, 50),
+      months,
+      targetValue: total > 0 ? Math.round(total * 100) / 100 : null,
+    });
+  }
+  return out;
+}
+
+export async function draftPlan(indicator: IndicatorForAi, lockedMonths: boolean[]): Promise<PlanDraft> {
+  const data = describeIndicator(indicator, { mode: "plan" });
+  const groups = planLevelGroups(indicator.criteria, indicator.unit, indicator.conditions);
+  const locked = FISCAL_MONTHS.filter((_, i) => lockedMonths[i]);
+  const system = `${BASE_RULES}
+งานของคุณ: ช่วยผู้รับผิดชอบส่วนงานร่างแผนการดำเนินงานของตัวชี้วัด ให้ทำแล้วไปถึงค่าเกณฑ์แต่ละระดับได้จริง
+- section "TARGET" (level = null): เป้าหมายตัวชี้วัด 1-2 รายการ คือผลลัพธ์ที่วัดได้ตามนิยามและค่าเป้าหมายของตัวชี้วัด
+- section "STEP": ขั้นตอนการดำเนินงานของแต่ละระดับ (level 1-5${groups.some((g) => g.level === 6) ? " และ level 6 = เงื่อนไขอื่นๆ ถ้าเงื่อนไขต้องมีการดำเนินการ" : ""}) ระดับละ 1-4 ขั้นตอน
+  แต่ละขั้นตอนต้องเป็นงานที่ทำแล้วได้หลักฐานว่าผ่านเกณฑ์ของระดับนั้น เช่น จัดทำแผน/รายงาน ประชุม อนุมัติ ติดตามผล
+  เรียงตามลำดับเหตุผล ระดับต้นมักทำก่อนระดับสูง
+- title: ชื่อขั้นตอนชัดเจน วัดผลได้ ไม่เกิน 200 ตัวอักษร ชื่อเฉพาะที่ไม่รู้ให้เว้นเป็น [ระบุ...]
+- unit: หน่วยนับสั้นๆ เช่น ครั้ง รายงาน แผน ร้อยละ
+- months: 12 ช่องเรียง ต.ค.→ก.ย. ใส่จำนวนที่จะทำในเดือนนั้น เดือนที่ไม่ทำใส่ null ผลรวมทั้งปี = ค่าเป้าหมายของรายการนั้น
+  ${locked.length ? `ห้ามใส่แผนในเดือนที่ผ่านไปแล้ว (ล็อก): ${locked.join(" ")} ให้เป็น null` : "ใส่ได้ทุกเดือน"}
+- ระดับหรือตารางที่มีบรรทัดอยู่แล้ว ไม่ต้องร่างซ้ำ ร่างเฉพาะส่วนที่ยังว่าง และบอกใน notes ว่าข้ามส่วนไหน`;
+  const result = await runAi(system, data, planDraftSchema);
+  const clean = cleanRowIds(indicator.plans);
+  return {
+    summary: clean(result.summary),
+    notes: result.notes.map(clean),
+    items: normalizePlanItems(result.items, groups.map((g) => g.level), lockedMonths),
+  };
+}

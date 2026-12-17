@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { PlanDraft } from "@/lib/ai";
+import { applyAiPlanAction } from "@/actions/ai-plan";
+import { FISCAL_MONTHS, formatPlanNumber } from "@/lib/plan";
 
 // ============================================================================
 // กล่อง "AI ผู้ช่วย" (Google Gemini) - AI แค่ร่างข้อความ ผู้ใช้ต้องตรวจ แก้ และกดบันทึก/ตีกลับเอง
 // ============================================================================
 //   AiDraftPanel   ผู้รายงาน (หน้ารายงานผล): ร่างรายงานผลรายระดับ + สาเหตุ/แนวทางแก้ไข
 //                  กด "ใส่ลงช่อง" = เติมข้อความลงช่องในตาราง (ยังไม่บันทึก)
+//   AiPlanPanel    ผู้รายงาน (หน้าแผน): ร่างเป้าหมายและขั้นตอนรายระดับให้สอดคล้องกับค่าเกณฑ์
+//                  เลือกรายการแล้วกด "เพิ่มลงแผน" = เพิ่มเป็นบรรทัดร่างต่อท้ายตาราง (ยังไม่ส่งแผน)
 //   AiReviewPanel  ส่วนกลาง (หน้าแผน/หน้ารายงานผล): ตรวจแล้วร่างข้อสังเกต กปม. รายขั้นตอน
 //                  กด "ใช้เป็นข้อสังเกต" = เปิดกล่องข้อสังเกตใต้ขั้นตอนนั้นแล้วเติมข้อความ (ยังไม่ตีกลับ)
 // ============================================================================
@@ -441,6 +447,168 @@ export function AiReviewPanel({
             <p className="text-xs text-slate-600">
               ใช้ข้อสังเกตแล้ว เลือกวันที่ต้องแก้ให้เสร็จ แล้วกดปุ่มตีกลับในกล่องสีแดงตามปกติ
             </p>
+          )}
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+// ----------------------------------------------------------------------------
+// ผู้รายงาน: ร่างแผนการดำเนินงานให้สอดคล้องกับค่าเกณฑ์
+// ----------------------------------------------------------------------------
+
+export function AiPlanPanel({
+  indicatorId,
+  groupTitles,
+}: {
+  indicatorId: string;
+  /** ชื่อกลุ่มของตารางขั้นตอน key = ระดับ เช่น { 3: "ค่าเกณฑ์ระดับ 3", 6: "เงื่อนไขอื่นๆ" } */
+  groupTitles: Record<number, string>;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [saving, startSaving] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [draft, setDraft] = useState<PlanDraft | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await postJson<PlanDraft>("/api/ai/draft-plan", { indicatorId });
+      setDraft(result);
+      setPicked(new Set(result.items.map((_, i) => i)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function apply() {
+    if (!draft) return;
+    const items = draft.items.filter((_, i) => picked.has(i));
+    if (
+      !window.confirm(
+        `เพิ่ม ${items.length} รายการต่อท้ายแผน (ยังเป็นร่าง ยังไม่ส่งแผน)?\n` +
+          "ข้อความที่พิมพ์ในตารางแผนแต่ยังไม่กดบันทึกจะหายไป ถ้ามี ให้กดยกเลิกแล้วบันทึกร่างแผนก่อน",
+      )
+    )
+      return;
+    setError(null);
+    startSaving(async () => {
+      const res = await applyAiPlanAction(
+        indicatorId,
+        items.map(({ section, level, title, unit, months }) => ({ section, level, title, unit, months })),
+      );
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setNotice(res.message ?? null);
+      setDraft(null);
+      router.refresh();
+    });
+  }
+
+  const toggle = (i: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+
+  // จัดกลุ่มตามตาราง: เป้าหมายตัวชี้วัด แล้วตามระดับ
+  const groups = draft
+    ? [
+        { key: "TARGET", title: "เป้าหมายตัวชี้วัด", idx: draft.items.flatMap((it, i) => (it.section === "TARGET" ? [i] : [])) },
+        ...Object.keys(groupTitles)
+          .map(Number)
+          .map((level) => ({
+            key: `L${level}`,
+            title: `ขั้นตอนการดำเนินงาน · ${groupTitles[level]}`,
+            idx: draft.items.flatMap((it, i) => (it.section === "STEP" && it.level === level ? [i] : [])),
+          })),
+      ].filter((g) => g.idx.length > 0)
+    : [];
+
+  return (
+    <Shell
+      title="AI ช่วยร่างแผนการดำเนินงาน"
+      intro="AI อ่านนิยาม ค่าเป้าหมาย และค่าเกณฑ์ระดับ 1-5 ของตัวชี้วัดนี้ แล้วเสนอเป้าหมายตัวชี้วัดและขั้นตอนการดำเนินงานของแต่ละระดับ พร้อมแผนรายเดือน · ค่าเป้าหมายคิดจากผลรวมแผนรายเดือนให้ · เลือกรายการที่ต้องการแล้วกดเพิ่มลงแผน รายการจะต่อท้ายตาราง ไม่ลบของเดิม · ข้อความในวงเล็บ [ ] ต้องเติมเอง"
+    >
+      <RunButton busy={busy} onClick={run} label={draft ? "ร่างใหม่อีกครั้ง" : "ให้ AI ช่วยร่างแผน"} />
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+      {draft && (
+        <div className="space-y-3">
+          <p className="rounded-lg bg-surface px-3 py-2 text-sm">{draft.summary}</p>
+          {draft.notes.length > 0 && (
+            <ul className="list-disc space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900">
+              {draft.notes.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+          )}
+          {draft.items.length === 0 ? (
+            <p className="text-sm text-slate-600">AI ไม่ได้เสนอรายการใหม่</p>
+          ) : (
+            <>
+              {groups.map((g) => (
+                <div key={g.key} className="rounded-lg border border-violet-200 bg-surface p-3 text-sm">
+                  <p className="mb-2 font-medium text-violet-900">{g.title}</p>
+                  <ul className="space-y-2">
+                    {g.idx.map((i) => {
+                      const it = draft.items[i];
+                      const months = it.months
+                        .map((v, m) => (v === null ? null : `${FISCAL_MONTHS[m]} ${formatPlanNumber(v)}`))
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <li key={i}>
+                          <label className="flex cursor-pointer gap-2">
+                            <input
+                              type="checkbox"
+                              checked={picked.has(i)}
+                              onChange={() => toggle(i)}
+                              className="mt-1 h-4 w-4 shrink-0 accent-violet-700"
+                            />
+                            <span className="min-w-0">
+                              <span className="block">{it.title}</span>
+                              <span className="block text-xs text-slate-600">
+                                ค่าเป้าหมาย {it.targetValue === null ? "-" : formatPlanNumber(it.targetValue)} {it.unit}
+                                {months && ` · แผน: ${months}`}
+                              </span>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={apply}
+                disabled={saving || picked.size === 0}
+                className="inline-flex min-h-11 items-center rounded-lg bg-violet-700 px-4 text-sm font-medium text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? "กำลังเพิ่มลงแผน..." : `เพิ่ม ${picked.size} รายการที่เลือกลงแผน`}
+              </button>
+            </>
           )}
         </div>
       )}

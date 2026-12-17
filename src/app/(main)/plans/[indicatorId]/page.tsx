@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { canManagePlan, canReturnSubmission, canViewDepartment } from "@/lib/permissions";
-import { AiReviewPanel } from "@/components/ai-assist";
+import { AiPlanPanel, AiReviewPanel } from "@/components/ai-assist";
+import { planLevelGroups } from "@/lib/plan";
 import { aiRowLabels, isAiEnabled } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { redirectToViewYearIndicator } from "@/lib/view-year";
@@ -46,6 +47,16 @@ export default async function IndicatorPlanPage({
   const confirmed = indicator.planHeader?.confirmedAt != null;
   const canEdit = canManagePlan(user, indicator.departmentId);
   const comments = await loadComments(indicator.id, PLAN_COMMENT_QUARTER);
+  // AI ช่วยร่างแผน: ผู้รับผิดชอบส่วนงาน แผนยังไม่ส่ง ไม่ถูกตีกลับ และตัวชี้วัดมีค่าเกณฑ์แล้ว
+  // (ตรงกับ lib/ai-plan-guard.ts ที่ตรวจซ้ำฝั่งเซิร์ฟเวอร์)
+  const planGroups = planLevelGroups(indicator.criteria, indicator.unit, indicator.conditions);
+  const showAiPlan =
+    isAiEnabled() &&
+    canEdit &&
+    user.role !== "ADMIN" &&
+    !confirmed &&
+    !indicator.planHeader?.returnedAt &&
+    planGroups.length > 0;
 
   return (
     <div className="space-y-5">
@@ -110,6 +121,13 @@ export default async function IndicatorPlanPage({
               ),
             },
           ]}
+        />
+      )}
+
+      {showAiPlan && (
+        <AiPlanPanel
+          indicatorId={indicator.id}
+          groupTitles={Object.fromEntries(planGroups.map((g) => [g.level, g.title]))}
         />
       )}
 
