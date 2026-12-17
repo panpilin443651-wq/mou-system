@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { canManagePlan, canViewDepartment } from "@/lib/permissions";
+import { canManagePlan, canReturnSubmission, canViewDepartment } from "@/lib/permissions";
+import { AiReviewPanel } from "@/components/ai-assist";
+import { aiRowLabels, isAiEnabled } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { redirectToViewYearIndicator } from "@/lib/view-year";
 import { getQuarterStatuses, defaultQuarter } from "@/lib/submission-window";
@@ -109,6 +111,11 @@ export default async function IndicatorPlanPage({
             },
           ]}
         />
+      )}
+
+      {/* AI ช่วยตรวจแผน - ส่วนกลาง ร่างข้อสังเกต กปม. ใต้ขั้นตอน แล้วตีกลับเองตามปกติ */}
+      {isAiEnabled() && canReturnSubmission(user) && indicator.plans.length > 0 && (
+        <AiReviewPanel kind="plan" indicatorId={indicator.id} rowLabels={aiRowLabels(indicator.plans)} />
       )}
 
       <PlanTable

@@ -28,6 +28,8 @@ import { getQuarterStatuses } from "@/lib/submission-window";
 import { ReportForm } from "./report-form";
 import { ReopenButton } from "./reopen-button";
 import { RETURN_FORM_ID, ReturnButton } from "./return-button";
+import { AiDraftPanel, AiReviewPanel } from "@/components/ai-assist";
+import { aiRowLabels, isAiEnabled } from "@/lib/ai";
 import { loadComments } from "@/lib/review-comments";
 import { StepTracker } from "@/components/step-tracker";
 import {
@@ -119,6 +121,8 @@ export default async function ReportPage({
         })
       : null;
   const source = report ?? carried;
+  const aiEnabled = isAiEnabled();
+  const rowLabels = aiEnabled ? aiRowLabels(indicator.plans) : {};
 
   // ผลการดำเนินงานตามแผน: กรอกผลรายเดือน สาเหตุ แนวทางแก้ไข หลักฐาน และรายงานรายระดับ
   // ตัวแผนกรอกที่หน้าแผนการดำเนินงาน (/plans/[id]) ซึ่งต้องยืนยันก่อนจึงรายงานผลได้
@@ -126,6 +130,10 @@ export default async function ReportPage({
     // key จำเป็น: ส่วนนี้ถูกส่งเข้า ReportForm เป็น prop ถ้าไม่มี key React จะเตือนเรื่อง key ในโหมด dev
     <section key="plan" id="plan" className="scroll-mt-4 space-y-3">
       <h2 className="text-lg font-semibold">ผลการดำเนินงานตามแผน</h2>
+      {/* AI ผู้ช่วยร่างรายงานผล - ผู้รายงาน/หัวหน้าส่วนงานที่กรอกผลได้อยู่ */}
+      {aiEnabled && canEdit && !isAdmin && (
+        <AiDraftPanel indicatorId={indicator.id} quarter={quarter} rowLabels={rowLabels} />
+      )}
       {needsPlan ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           ยังไม่ได้ส่งแผนการดำเนินงาน ·{" "}
@@ -155,6 +163,9 @@ export default async function ReportPage({
       {/* ข้อสังเกต + ตีกลับผล อยู่ใต้ตารางเป้าหมายตัวชี้วัดและค่าเกณฑ์ทุกระดับ
           แสดงเสมอสำหรับส่วนกลาง ตีกลับได้เฉพาะผลที่ส่งแล้ว
           เป็นฟอร์มแยกของตัวเอง วางต่อจากฟอร์มตาราง (ไม่ซ้อนกัน) */}
+      {aiEnabled && canReturnSubmission(user) && !needsPlan && (
+        <AiReviewPanel kind="report" indicatorId={indicator.id} quarter={quarter} rowLabels={rowLabels} />
+      )}
       {canReturnSubmission(user) && (
         <ReturnButton
           action={returnReportAction.bind(null, indicator.id, quarter)}

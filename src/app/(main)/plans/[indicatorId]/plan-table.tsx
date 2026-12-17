@@ -25,6 +25,7 @@ import {
 import { DeleteAttachmentButton } from "../../reports/[indicatorId]/[quarter]/delete-attachment-button";
 import { PlanEvidenceUpload } from "./plan-evidence-upload";
 import { SuccessDialog } from "@/components/success-dialog";
+import { AI_COMMENT_EVENT, setFieldValue, type AiCommentDetail } from "@/components/ai-assist";
 import { DueBadge, ReturnDueInput, hasReturnDueDate } from "@/components/return-due-input";
 import {
   COMMENT_HEADING,
@@ -239,13 +240,16 @@ function CommentField({
   section,
   title,
   autoFocus = false,
+  initialText = null,
 }: {
   section: string;
   title: string;
   autoFocus?: boolean;
+  /** ข้อความตั้งต้นแทนข้อความที่บันทึกไว้ (ข้อสังเกตที่ AI ร่าง) */
+  initialText?: string | null;
 }) {
   const { values, editable, formId, heading } = useContext(CommentContext);
-  const text = values[section] ?? "";
+  const text = initialText ?? values[section] ?? "";
   const id = `comment_${section}`;
   return (
     <div className="rounded-lg border-2 border-red-400 bg-red-50 p-3">
@@ -1098,13 +1102,37 @@ function RowCommentRow({ cols, rowId, title }: { cols: number; rowId: string; ti
   const { values, editable } = useContext(CommentContext);
   const section = rowCommentKey(rowId);
   const [open, setOpen] = useState(Boolean(values[section]));
+  // ข้อสังเกตที่ AI ร่าง (กด "ใช้เป็นข้อสังเกต" ในกล่อง AI ช่วยตรวจ) - กล่องยังปิดอยู่ = เปิดพร้อมข้อความนี้
+  const [aiText, setAiText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!editable) return;
+    const onAi = (e: Event) => {
+      const detail = (e as CustomEvent<AiCommentDetail>).detail;
+      if (detail.section !== section) return;
+      const box = document.getElementById(`comment_${section}`);
+      if (box instanceof HTMLTextAreaElement) {
+        setFieldValue(box, box.value.trim() ? `${box.value.trim()}\n${detail.text}` : detail.text);
+        box.scrollIntoView({ block: "center", behavior: "smooth" });
+      } else {
+        setAiText(values[section] ? `${values[section]}\n${detail.text}` : detail.text);
+        setOpen(true);
+      }
+    };
+    window.addEventListener(AI_COMMENT_EVENT, onAi);
+    return () => window.removeEventListener(AI_COMMENT_EVENT, onAi);
+  }, [editable, section, values]);
   if (!editable && !values[section]) return null;
   return (
     <tr>
       <td colSpan={cols} className="border border-slate-200 px-3 py-1.5">
         <div className="sticky left-3 w-[56rem] max-w-[calc(100vw-4rem)]">
           {open ? (
-            <CommentField section={section} title={title} autoFocus={!values[section]} />
+            <CommentField
+              section={section}
+              title={title}
+              autoFocus={!values[section] && aiText === null}
+              initialText={aiText}
+            />
           ) : (
             <button
               type="button"
