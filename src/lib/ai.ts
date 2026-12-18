@@ -232,8 +232,9 @@ async function runAi<T extends z.ZodType>(system: string, prompt: string, schema
         responseMimeType: "application/json",
         responseJsonSchema: toResponseSchema(schema),
         maxOutputTokens: 32_000,
-        // คิดระดับกลาง: ตอบเร็วขึ้นและไม่ชนเวลาของ Google (504) คุณภาพยังพอสำหรับงานร่าง/ตรวจ
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        // คิดระดับต่ำ: ระดับกลางใช้เวลา 53-236 วินาที (UAT 18 ธ.ค. 2569) เกือบชนเพดาน 240 วินาที
+        // งานร่าง/ตรวจไม่ต้องคิดลึก ข้อมูลที่ต้องใช้อยู่ในคำสั่งครบแล้ว
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         // ต่ำกว่า maxDuration ของ route (300 วินาที) จะได้ตอบข้อความภาษาไทยได้ก่อนโดนตัด
         httpOptions: { timeout: 240_000 },
       },
