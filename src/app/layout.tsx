@@ -12,8 +12,15 @@ const notoSansThai = Noto_Sans_Thai({
 export const metadata: Metadata = {
   title: "ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน",
   description: "ระบบรายงานและติดตามผลการดำเนินงานตามบันทึกข้อตกลงประเมินผลการดำเนินงาน",
-  // รูปเล็กที่แสดงบนแท็บเบราว์เซอร์ ใช้ตราสัญลักษณ์เดียวกับในระบบ
-  icons: { icon: "/logo-mark.svg" },
+  // ไอคอนบนแท็บเบราว์เซอร์ (RAOT MOU) - favicon.ico มี 16/32/48 px · icon-192 สำหรับ Android/ทางลัด
+  // apple-touch-icon สำหรับเพิ่มลงหน้าจอโฮม iPhone · ตราในแถบบนของระบบยังใช้ logo-mark.svg เหมือนเดิม
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export default function RootLayout({
