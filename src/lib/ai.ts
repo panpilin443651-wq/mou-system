@@ -13,12 +13,12 @@ import {
 import { COMMENT_MAX_LENGTH } from "@/lib/review-comments";
 
 // ============================================================================
-// AI ผู้ช่วย (Google Gemini) - สองบทบาท
+// AI ผู้ช่วย (Google Gemini) - ส่วนกลางเท่านั้น
 // ============================================================================
-//   ผู้รายงาน: ร่างรายงานผลรายระดับ + สาเหตุ/แนวทางแก้ไขของขั้นตอนที่ผลไม่ถึงแผน
 //   ผู้ตรวจ (ส่วนกลาง): ตรวจแผนหรือผลรายไตรมาส แล้วร่างข้อสังเกต กปม. รายขั้นตอนสำหรับตีกลับ
+//   (ฝั่งผู้รายงาน - ร่างรายงานผล/ร่างแผน - เอาออกแล้ว 18 ธ.ค. 2569)
 //
-// AI แค่ "ร่าง" - ไม่บันทึกอะไรลงฐานข้อมูลเอง ผู้ใช้ต้องอ่าน แก้ แล้วกดบันทึก/ตีกลับเองทุกครั้ง
+// AI แค่ "ร่าง" - ไม่บันทึกอะไรลงฐานข้อมูลเอง ส่วนกลางต้องอ่าน แก้ แล้วกดตีกลับเองทุกครั้ง
 // ข้อมูลที่ส่งให้ AI คือข้อมูลตัวชี้วัด แผน และผลของตัวชี้วัดนั้นเท่านั้น ไม่มีชื่อหรือข้อมูลส่วนตัวของผู้ใช้
 //
 // ต้องตั้งค่า GEMINI_API_KEY (Vercel → Settings → Environment Variables) - สร้างคีย์ที่ aistudio.google.com
@@ -47,17 +47,6 @@ function getClient(): GoogleGenAI {
 // ----------------------------------------------------------------------------
 // ข้อมูลตัวชี้วัด + แผน + ผล ที่ส่งให้ AI
 // ----------------------------------------------------------------------------
-
-/** ค่าที่ผู้รายงานพิมพ์ค้างไว้บนจอแต่ยังไม่บันทึก - ใช้แทนค่าในฐานข้อมูลตอนร่าง */
-export const currentValuesSchema = z
-  .object({
-    actual: z.record(z.string(), z.array(z.number().nullable()).max(12)).optional(),
-    cause: z.record(z.string(), z.string().max(1000)).optional(),
-    fix: z.record(z.string(), z.string().max(1000)).optional(),
-    levelReports: z.record(z.string(), z.string().max(60_000)).optional(),
-  })
-  .optional();
-export type CurrentValues = z.infer<typeof currentValuesSchema>;
 
 const indicatorInclude = {
   fiscalYear: { select: { year: true } },
@@ -88,9 +77,9 @@ const sum = (values: (number | null)[], upTo: number) =>
  */
 export function describeIndicator(
   indicator: IndicatorForAi,
-  opts: { mode: "plan" | "report"; quarter?: number; current?: CurrentValues },
+  opts: { mode: "plan" | "report"; quarter?: number },
 ): string {
-  const { mode, quarter, current } = opts;
+  const { mode, quarter } = opts;
   const monthsElapsed = quarter ? quarter * 3 : 12;
   const groups = planLevelGroups(indicator.criteria, indicator.unit, indicator.conditions);
   const levelReports = new Map(indicator.planLevelReports.map((r) => [String(r.level), r.text]));
@@ -128,7 +117,7 @@ export function describeIndicator(
   const describeRow = (p: IndicatorForAi["plans"][number]) => {
     const label = `${PLAN_SECTION_ITEM_LABEL[p.section]} ${planRowLabel(p)}`;
     const plan = toMonths(p.planMonths);
-    const actual = current?.actual?.[p.id] ? toMonths(current.actual[p.id]) : toMonths(p.actualMonths);
+    const actual = toMonths(p.actualMonths);
     const out = [
       `### [rowId=${p.id}] ${label}: ${p.title || "(ยังไม่ตั้งชื่อ)"}`,
       `ค่าเป้าหมาย: ${p.targetValue === null ? "-" : formatPlanNumber(p.targetValue)} ${p.unit ?? ""}`.trimEnd(),
@@ -143,8 +132,8 @@ export function describeIndicator(
           planCum > 0 ? ` (${Math.round((actualCum / planCum) * 100)}% ของแผน)` : ""
         }`,
       );
-      out.push(`สาเหตุที่ไม่เป็นไปตามแผน: ${(current?.cause?.[p.id] ?? p.causeNote) || "-"}`);
-      out.push(`แนวทางแก้ไข: ${(current?.fix?.[p.id] ?? p.correctiveAction) || "-"}`);
+      out.push(`สาเหตุที่ไม่เป็นไปตามแผน: ${p.causeNote || "-"}`);
+      out.push(`แนวทางแก้ไข: ${p.correctiveAction || "-"}`);
       out.push(
         `หลักฐานที่แนบ: ${p.attachments.length === 0 ? "ไม่มี" : p.attachments.map((a) => a.originalName).join(", ")}`,
       );
@@ -162,7 +151,7 @@ export function describeIndicator(
     lines.push("", `## ${g.title}`);
     lines.push(rows.length ? rows.map(describeRow).join("\n\n") : "(ยังไม่มีขั้นตอน)");
     if (mode === "report") {
-      const text = current?.levelReports?.[String(g.level)] ?? levelReports.get(String(g.level)) ?? "";
+      const text = levelReports.get(String(g.level)) ?? "";
       lines.push(`รายงานผลการดำเนินงานของ${g.shortTitle} (level=${g.level}): ${text || "(ยังว่าง)"}`);
     }
   }
@@ -293,56 +282,7 @@ export function aiErrorMessage(error: unknown): string {
 }
 
 // ----------------------------------------------------------------------------
-// บทบาทที่ 1: ช่วยผู้รายงาน ร่างรายงานผล
-// ----------------------------------------------------------------------------
-
-const draftSchema = z.object({
-  summary: z.string().describe("สรุปสั้นๆ 1-3 ประโยค ว่าร่างอะไรให้ และผู้รายงานต้องตรวจหรือเติมอะไรต่อ"),
-  levelReports: z
-    .array(z.object({ level: z.number().int().min(1).max(6), text: z.string() }))
-    .describe("ร่างรายงานผลการดำเนินงานของแต่ละระดับ (level ตามที่กำกับไว้)"),
-  rows: z
-    .array(z.object({ rowId: z.string(), causeNote: z.string(), correctiveAction: z.string() }))
-    .describe("เฉพาะบรรทัดที่ผลสะสมต่ำกว่าแผน: ร่างสาเหตุและแนวทางแก้ไข"),
-  warnings: z.array(z.string()).describe("สิ่งที่ผู้รายงานต้องแก้ก่อนส่ง เช่น ขาดหลักฐาน ตัวเลขไม่สอดคล้อง"),
-});
-export type ReportDraft = z.infer<typeof draftSchema>;
-
-export async function draftReport(
-  indicator: IndicatorForAi,
-  quarter: number,
-  current: CurrentValues,
-): Promise<ReportDraft> {
-  const data = describeIndicator(indicator, { mode: "report", quarter, current });
-  const system = `${BASE_RULES}
-งานของคุณ: ช่วยผู้รับผิดชอบส่วนงานร่างรายงานผลการดำเนินงานไตรมาส ${quarter}
-- levelReports: ร่างรายงานผลของทุกระดับที่มีขั้นตอนการดำเนินงาน บรรยายว่าทำอะไรไปแล้ว ผลสะสมเทียบแผนเท่าไร และเทียบกับค่าเกณฑ์ระดับนั้นอย่างไร ยาวระดับละ 1-2 ย่อหน้า
-  ถ้าช่องรายงานเดิมมีข้อความอยู่แล้ว ให้ปรับปรุงจากของเดิม คงข้อเท็จจริงเดิมไว้
-- rows: เฉพาะบรรทัดที่ผลสะสมต่ำกว่าแผน ร่างสาเหตุ (ไม่เกิน 500 ตัวอักษร) และแนวทางแก้ไขที่ทำได้จริง (ไม่เกิน 500 ตัวอักษร)
-  สาเหตุที่ไม่รู้จากข้อมูล ให้เขียนเป็น [ระบุสาเหตุ เช่น ...] ห้ามเดา
-- warnings: บรรทัดที่มีผลแต่ไม่มีหลักฐานแนบ ผลรายเดือนที่ยังว่าง หรือตัวเลขที่ดูผิดปกติ`;
-  const result = await runAi(system, data, draftSchema);
-
-  // กันข้อความที่ AI อ้างบรรทัด/ระดับที่ไม่มีจริง และตัดความยาวให้ไม่เกินที่ช่องรับได้
-  const rowIds = new Set(indicator.plans.map((p) => p.id));
-  const levels = new Set(planLevelGroups(indicator.criteria, indicator.unit, indicator.conditions).map((g) => g.level));
-  const clean = cleanRowIds(indicator.plans);
-  return {
-    summary: clean(result.summary),
-    warnings: result.warnings.map(clean),
-    levelReports: result.levelReports.filter((r) => levels.has(r.level)).map((r) => ({ ...r, text: clean(r.text) })),
-    rows: result.rows
-      .filter((r) => rowIds.has(r.rowId))
-      .map((r) => ({
-        ...r,
-        causeNote: clean(r.causeNote).slice(0, 1000),
-        correctiveAction: clean(r.correctiveAction).slice(0, 1000),
-      })),
-  };
-}
-
-// ----------------------------------------------------------------------------
-// บทบาทที่ 2: ช่วยผู้ตรวจ ตรวจแผน/ผล และร่างข้อสังเกตสำหรับตีกลับ
+// ช่วยผู้ตรวจ (ส่วนกลาง): ตรวจแผน/ผล และร่างข้อสังเกตสำหรับตีกลับ
 // ----------------------------------------------------------------------------
 
 const reviewSchema = z.object({
@@ -399,84 +339,5 @@ ${checklist}
       finding: clean(i.finding),
       comment: clean(i.comment).slice(0, COMMENT_MAX_LENGTH),
     })),
-  };
-}
-
-// ----------------------------------------------------------------------------
-// บทบาทที่ 3: ช่วยผู้รายงาน ร่างแผนการดำเนินงานให้สอดคล้องกับค่าเกณฑ์
-// ----------------------------------------------------------------------------
-// AI เสนอรายการเป้าหมายตัวชี้วัด + ขั้นตอนการดำเนินงานรายระดับ พร้อมแผนรายเดือน
-// ผู้ใช้เลือกรายการแล้วกด "เพิ่มลงแผน" (actions/ai-plan.ts) จึงเพิ่มเป็นบรรทัดร่างในแผน - ยังไม่ส่งแผน
-// ค่าเป้าหมาย = ผลรวมแผนรายเดือนเสมอ (คำนวณเอง ไม่เชื่อ AI) จึงผ่านกฎ "ค่าเป้าหมายต้องเท่ากับรวมแผนทั้งปี"
-// เดือนที่ล็อกแล้ว (ไตรมาสที่ผ่านไป) ไม่ใส่แผน เพราะผู้รายงานจะแก้เดือนนั้นไม่ได้อีก
-
-export const planDraftItemSchema = z.object({
-  section: z.enum(["TARGET", "STEP"]),
-  level: z.number().int().min(1).max(6).nullable().describe("ระดับค่าเกณฑ์ของขั้นตอน (STEP) · TARGET = null"),
-  title: z.string(),
-  unit: z.string(),
-  months: z.array(z.number().nullable()).describe("แผนรายเดือน 12 ช่อง ต.ค.→ก.ย. · null = ไม่มีแผนเดือนนั้น"),
-});
-const planDraftSchema = z.object({
-  summary: z.string().describe("สรุปสั้นๆ ว่าร่างอะไรให้ และผู้รายงานต้องตรวจหรือแก้อะไรต่อ"),
-  items: z.array(planDraftItemSchema),
-  notes: z.array(z.string()).describe("ข้อควรระวัง เช่น ระดับที่ข้อมูลเกณฑ์ไม่ชัด หรือตัวเลขที่ต้องยืนยัน"),
-});
-export type PlanDraftItem = z.infer<typeof planDraftItemSchema> & { targetValue: number | null };
-export type PlanDraft = { summary: string; notes: string[]; items: PlanDraftItem[] };
-
-/**
- * ทำรายการแผนให้ถูกรูปแบบก่อนแสดง/บันทึก - ใช้ทั้งตอน AI ตอบ และตอนกดเพิ่มลงแผน (ไม่เชื่อค่าจากเบราว์เซอร์)
- * ตัดระดับที่ไม่มีจริง ล้างเดือนที่ล็อก ตัดความยาวให้พอดีช่อง และคิดค่าเป้าหมายจากผลรวมแผนรายเดือน
- */
-export function normalizePlanItems(
-  items: z.infer<typeof planDraftItemSchema>[],
-  levels: number[],
-  lockedMonths: boolean[],
-): PlanDraftItem[] {
-  const out: PlanDraftItem[] = [];
-  for (const item of items) {
-    const level = item.section === "STEP" ? item.level : null;
-    if (item.section === "STEP" && (level === null || !levels.includes(level))) continue;
-    const title = item.title.trim().slice(0, 500);
-    if (!title) continue;
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const v = item.months[i];
-      return lockedMonths[i] || typeof v !== "number" || !Number.isFinite(v) || v <= 0 ? null : Math.round(v * 100) / 100;
-    });
-    const total = months.reduce<number>((acc, v) => acc + (v ?? 0), 0);
-    out.push({
-      section: item.section,
-      level,
-      title,
-      unit: item.unit.trim().slice(0, 50),
-      months,
-      targetValue: total > 0 ? Math.round(total * 100) / 100 : null,
-    });
-  }
-  return out;
-}
-
-export async function draftPlan(indicator: IndicatorForAi, lockedMonths: boolean[]): Promise<PlanDraft> {
-  const data = describeIndicator(indicator, { mode: "plan" });
-  const groups = planLevelGroups(indicator.criteria, indicator.unit, indicator.conditions);
-  const locked = FISCAL_MONTHS.filter((_, i) => lockedMonths[i]);
-  const system = `${BASE_RULES}
-งานของคุณ: ช่วยผู้รับผิดชอบส่วนงานร่างแผนการดำเนินงานของตัวชี้วัด ให้ทำแล้วไปถึงค่าเกณฑ์แต่ละระดับได้จริง
-- section "TARGET" (level = null): เป้าหมายตัวชี้วัด 1-2 รายการ คือผลลัพธ์ที่วัดได้ตามนิยามและค่าเป้าหมายของตัวชี้วัด
-- section "STEP": ขั้นตอนการดำเนินงานของแต่ละระดับ (level 1-5${groups.some((g) => g.level === 6) ? " และ level 6 = เงื่อนไขอื่นๆ ถ้าเงื่อนไขต้องมีการดำเนินการ" : ""}) ระดับละ 1-4 ขั้นตอน
-  แต่ละขั้นตอนต้องเป็นงานที่ทำแล้วได้หลักฐานว่าผ่านเกณฑ์ของระดับนั้น เช่น จัดทำแผน/รายงาน ประชุม อนุมัติ ติดตามผล
-  เรียงตามลำดับเหตุผล ระดับต้นมักทำก่อนระดับสูง
-- title: ชื่อขั้นตอนชัดเจน วัดผลได้ ไม่เกิน 200 ตัวอักษร ชื่อเฉพาะที่ไม่รู้ให้เว้นเป็น [ระบุ...]
-- unit: หน่วยนับสั้นๆ เช่น ครั้ง รายงาน แผน ร้อยละ
-- months: 12 ช่องเรียง ต.ค.→ก.ย. ใส่จำนวนที่จะทำในเดือนนั้น เดือนที่ไม่ทำใส่ null ผลรวมทั้งปี = ค่าเป้าหมายของรายการนั้น
-  ${locked.length ? `ห้ามใส่แผนในเดือนที่ผ่านไปแล้ว (ล็อก): ${locked.join(" ")} ให้เป็น null` : "ใส่ได้ทุกเดือน"}
-- ระดับหรือตารางที่มีบรรทัดอยู่แล้ว ไม่ต้องร่างซ้ำ ร่างเฉพาะส่วนที่ยังว่าง และบอกใน notes ว่าข้ามส่วนไหน`;
-  const result = await runAi(system, data, planDraftSchema);
-  const clean = cleanRowIds(indicator.plans);
-  return {
-    summary: clean(result.summary),
-    notes: result.notes.map(clean),
-    items: normalizePlanItems(result.items, groups.map((g) => g.level), lockedMonths),
   };
 }

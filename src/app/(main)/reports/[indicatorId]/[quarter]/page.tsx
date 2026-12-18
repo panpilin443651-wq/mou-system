@@ -28,7 +28,7 @@ import { getQuarterStatuses } from "@/lib/submission-window";
 import { ReportForm } from "./report-form";
 import { ReopenButton } from "./reopen-button";
 import { RETURN_FORM_ID, ReturnButton } from "./return-button";
-import { AiDraftPanel, AiReviewPanel } from "@/components/ai-assist";
+import { AiReviewPanel } from "@/components/ai-assist";
 import { aiRowLabels, isAiEnabled } from "@/lib/ai";
 import { loadComments } from "@/lib/review-comments";
 import { StepTracker } from "@/components/step-tracker";
@@ -130,10 +130,6 @@ export default async function ReportPage({
     // key จำเป็น: ส่วนนี้ถูกส่งเข้า ReportForm เป็น prop ถ้าไม่มี key React จะเตือนเรื่อง key ในโหมด dev
     <section key="plan" id="plan" className="scroll-mt-4 space-y-3">
       <h2 className="text-lg font-semibold">ผลการดำเนินงานตามแผน</h2>
-      {/* AI ผู้ช่วยร่างรายงานผล - ผู้รายงาน/หัวหน้าส่วนงานที่กรอกผลได้อยู่ */}
-      {aiEnabled && canEdit && !isAdmin && (
-        <AiDraftPanel indicatorId={indicator.id} quarter={quarter} rowLabels={rowLabels} />
-      )}
       {needsPlan ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           ยังไม่ได้ส่งแผนการดำเนินงาน ·{" "}
