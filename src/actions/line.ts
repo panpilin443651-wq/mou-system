@@ -45,7 +45,7 @@ export async function lineLinkStatusAction(): Promise<{ linked: boolean }> {
 }
 
 /**
- * ปิด pop up ชวนเชื่อมต่อ LINE (กด "ไว้ทีหลัง" / ปิด / เชื่อมต่อเสร็จแล้วกดเสร็จสิ้น) - ไม่แสดงอีก
+ * ปิด pop up ชวนเชื่อมต่อ LINE (กด "ไว้ทีหลัง" / ปิด / เชื่อมต่อเสร็จแล้วกดเสร็จสิ้น) - ไม่แสดงอีกจนกว่าจะเข้าสู่ระบบครั้งถัดไป
  * เก็บเป็นประวัติใน AuditLog (ไม่ต้องเพิ่มคอลัมน์) - ดู lib/line-prompt.ts
  */
 export async function dismissLinePromptAction(): Promise<void> {

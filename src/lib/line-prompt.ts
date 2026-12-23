@@ -3,11 +3,12 @@ import { db } from "@/lib/db";
 import { isLinePushEnabled } from "@/lib/line";
 
 // ============================================================================
-// Pop up ชวนเชื่อมต่อ LINE เมื่อเข้าสู่ระบบครั้งแรก (ทุกสิทธิ์)
+// Pop up ชวนเชื่อมต่อ LINE ทุกครั้งที่เข้าสู่ระบบ จนกว่าจะเชื่อมต่อ (ทุกสิทธิ์)
 // ============================================================================
-// แสดงเมื่อ: ระบบตั้งค่า LINE แล้ว + ผู้ใช้ยังไม่เชื่อมต่อ LINE + ยังไม่เคยปิด pop up นี้
-// ปิดแล้ว (ไว้ทีหลัง / ปิด / เชื่อมต่อเสร็จ) ไม่แสดงอีก - เชื่อมต่อภายหลังได้ที่ "บัญชีของฉัน"
-// การปิดเก็บเป็นประวัติใน AuditLog action = LINE_PROMPT_DISMISS (ไม่ต้องเพิ่มคอลัมน์ในตาราง User)
+// แสดงเมื่อ: ระบบตั้งค่า LINE แล้ว + ผู้ใช้ยังไม่เชื่อมต่อ LINE + ยังไม่ได้ปิด pop up ตั้งแต่เข้าสู่ระบบรอบนี้
+// ปิดแล้ว (ไว้ทีหลัง / Esc / เสร็จสิ้น) ไม่แสดงอีกจนกว่าจะเข้าสู่ระบบครั้งถัดไป (23 ธ.ค. 2569: เดิมแสดงครั้งเดียว)
+// การปิดเก็บเป็นประวัติใน AuditLog action = LINE_PROMPT_DISMISS เทียบกับ User.lastLoginAt
+// (เข้าสู่ระบบทุกครั้งอัปเดต lastLoginAt - การปิดก่อนหน้านั้นจึงไม่นับ) ไม่ต้องเพิ่มคอลัมน์ในตาราง User
 // เชื่อมต่อสำเร็จใน pop up แล้ว ยังแสดงต่อ (สถานะสำเร็จ + ส่งข้อความทดสอบ) จนผู้ใช้กดเสร็จสิ้น
 // ============================================================================
 
@@ -28,14 +29,18 @@ export async function linePromptData(userId: string): Promise<LinePromptData | n
   if (!isLinePushEnabled()) return null;
   const me = await db.user.findUnique({
     where: { id: userId },
-    select: { lineUserId: true, lineLinkedAt: true, lineLinkCode: true, lineLinkCodeExpiresAt: true },
+    select: { lineUserId: true, lineLinkedAt: true, lineLinkCode: true, lineLinkCodeExpiresAt: true, lastLoginAt: true },
   });
   if (!me) return null;
   const linked = Boolean(me.lineUserId);
   if (linked && !(me.lineLinkedAt && Date.now() - me.lineLinkedAt.getTime() < JUST_LINKED_MS)) return null;
 
   const dismissed = await db.auditLog.findFirst({
-    where: { userId, action: LINE_PROMPT_DISMISS },
+    where: {
+      userId,
+      action: LINE_PROMPT_DISMISS,
+      ...(me.lastLoginAt ? { createdAt: { gte: me.lastLoginAt } } : {}),
+    },
     select: { id: true },
   });
   if (dismissed) return null;
