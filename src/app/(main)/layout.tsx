@@ -17,7 +17,7 @@ import { getViewFiscalYear } from "@/lib/view-year";
 import { YearPicker } from "./year-picker";
 import { LinePromptDialog } from "./line-prompt-dialog";
 import { lineNotificationExamples, linePromptData } from "@/lib/line-prompt";
-import { lineAddFriendQr, lineAddFriendUrl, lineBasicId } from "@/lib/line";
+import { appUrl, lineAddFriendQr, lineAddFriendUrl, lineBasicId } from "@/lib/line";
 import { formatThaiDateTime } from "@/lib/datetime";
 
 // โฟลเดอร์ (main) ที่มีวงเล็บ = จัดกลุ่มไฟล์โดยไม่กลายเป็นส่วนหนึ่งของ URL
@@ -39,7 +39,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const unread = await unreadCount(user.id);
 
   // pop up ชวนเชื่อมต่อ LINE เมื่อเข้าสู่ระบบครั้งแรก (ทุกสิทธิ์) - ดู lib/line-prompt.ts
-  const linePrompt = await linePromptData(user.id);
+  const linePrompt = await linePromptData(user.id, user.role);
 
   // แถบเลือกปีบัญชีที่จะดู (ทุกสิทธิ์) - ดู lib/view-year.ts
   const [years, viewYear] = await Promise.all([
@@ -157,6 +157,9 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
       {linePrompt && (
         <LinePromptDialog
+          setupNeeded={linePrompt.setupNeeded}
+          loginKey={linePrompt.loginKey}
+          webhookUrl={appUrl("/api/line/webhook")}
           examples={lineNotificationExamples(user.role)}
           linked={linePrompt.linked}
           linkedAtLabel={linePrompt.linkedAt ? formatThaiDateTime(linePrompt.linkedAt) : null}

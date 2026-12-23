@@ -6,6 +6,9 @@ import Link from "next/link";
 import { dismissLinePromptAction, lineLinkStatusAction } from "@/actions/line";
 import { LineLinkCard } from "./account/line-link-card";
 
+// ต้องตรงกับ LINE_PROMPT_COOKIE ใน lib/line-prompt.ts (ไฟล์นั้นใช้ฝั่งเซิร์ฟเวอร์ import ตรงไม่ได้)
+const LINE_PROMPT_COOKIE = "mou_line_prompt_closed";
+
 // ============================================================================
 // Pop up ชวนเชื่อมต่อ LINE ทุกครั้งที่เข้าสู่ระบบ จนกว่าจะเชื่อมต่อ - ดูเงื่อนไขการแสดงที่ lib/line-prompt.ts
 // ============================================================================
@@ -15,6 +18,11 @@ import { LineLinkCard } from "./account/line-link-card";
 // ============================================================================
 
 type Props = {
+  /** ระบบยังไม่ได้ตั้งค่า LINE (แสดงเฉพาะส่วนกลาง) - บอกวิธีตั้งค่าแทนขั้นตอนเชื่อมต่อ */
+  setupNeeded: boolean;
+  /** รหัสของการเข้าสู่ระบบรอบนี้ - ตั้งเป็น cookie ทันทีตอนปิด (ดู LINE_PROMPT_COOKIE) */
+  loginKey: string;
+  webhookUrl: string | null;
   examples: string[];
   linked: boolean;
   linkedAtLabel: string | null;
@@ -39,7 +47,7 @@ export function LinePromptDialog(props: Props) {
 
   // รอผู้ใช้ส่งรหัสในแชท LINE - เชื่อมต่อแล้วโหลดหน้าใหม่ให้ pop up แสดงสถานะสำเร็จ
   useEffect(() => {
-    if (props.linked || !props.code || closed) return;
+    if (props.setupNeeded || props.linked || !props.code || closed) return;
     const timer = setInterval(async () => {
       try {
         const { linked } = await lineLinkStatusAction();
@@ -49,12 +57,14 @@ export function LinePromptDialog(props: Props) {
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [props.linked, props.code, closed, router]);
+  }, [props.setupNeeded, props.linked, props.code, closed, router]);
 
   function close() {
     if (closed) return;
     setClosed(true);
     ref.current?.close();
+    // ตั้ง cookie ก่อน (ทันที) แล้วค่อยบันทึกฝั่งเซิร์ฟเวอร์ - รีเฟรชทันทีหลังปิดก็ไม่เด้งซ้ำ
+    document.cookie = `${LINE_PROMPT_COOKIE}=${props.loginKey}; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax`;
     void dismissLinePromptAction();
   }
 
@@ -79,16 +89,44 @@ export function LinePromptDialog(props: Props) {
           </span>
           <div className="min-w-0">
             <h2 id="line-prompt-title" className="text-lg font-semibold">
-              {props.linked ? "เชื่อมต่อ LINE สำเร็จ" : "รับแจ้งเตือนผ่าน LINE"}
+              {props.setupNeeded ? "ระบบยังไม่ได้ตั้งค่าแจ้งเตือนผ่าน LINE" : props.linked ? "เชื่อมต่อ LINE สำเร็จ" : "รับแจ้งเตือนผ่าน LINE"}
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-700">
-              {props.linked
+              {props.setupNeeded
+                ? "ผู้ใช้ทุกคนจึงยังไม่เห็นหน้าต่างชวนเชื่อมต่อ LINE และได้รับแจ้งเตือนเฉพาะกระดิ่งในระบบ ส่วนกลางตั้งค่าตามขั้นตอนด้านล่างครั้งเดียว ระบบจะเริ่มชวนทุกคนเชื่อมต่อ LINE เอง"
+                : props.linked
                 ? "ต่อจากนี้ทุกแจ้งเตือนที่เข้ากระดิ่งในระบบ จะส่งเข้า LINE ของคุณด้วย"
                 : "เชื่อมต่อบัญชี LINE เพื่อรับแจ้งเตือนเดียวกับกระดิ่งในระบบทาง LINE ไม่พลาดเรื่องที่ต้องดำเนินการ"}
             </p>
           </div>
         </div>
 
+        {props.setupNeeded ? (
+          <>
+            <ol className="list-decimal space-y-2 rounded-lg bg-slate-50 py-3 pl-9 pr-4 text-sm text-slate-700">
+              <li>
+                LINE Developers Console สร้าง Messaging API channel (LINE Official Account ของระบบ) · หน้า Messaging API
+                ตั้ง Webhook URL เป็น{" "}
+                <span className="break-all font-mono text-xs font-semibold text-slate-900">{props.webhookUrl ?? "<ที่อยู่เว็บ>/api/line/webhook"}</span>{" "}
+                เปิด Use webhook และปิด Auto-reply messages
+              </li>
+              <li>
+                Vercel โปรเจกต์ของระบบ &gt; Settings &gt; Environment Variables เพิ่ม{" "}
+                <span className="font-mono text-xs">LINE_CHANNEL_ACCESS_TOKEN</span>,{" "}
+                <span className="font-mono text-xs">LINE_CHANNEL_SECRET</span>,{" "}
+                <span className="font-mono text-xs">LINE_OA_BASIC_ID</span> (เช่น @123abcde) และ{" "}
+                <span className="font-mono text-xs">APP_BASE_URL</span>
+              </li>
+              <li>Deployments &gt; Redeploy เพื่อให้ค่าที่ตั้งมีผล</li>
+            </ol>
+            <div className="flex justify-end border-t border-slate-200 pt-4">
+              <button type="button" onClick={close} className="min-h-11 rounded-lg bg-brand-700 px-5 text-sm font-medium text-white transition hover:bg-brand-800">
+                รับทราบ
+              </button>
+            </div>
+          </>
+        ) : (
+        <>
         {!props.linked && (
           <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm">
             <p className="font-medium text-slate-800">ตัวอย่างแจ้งเตือนที่จะได้รับ</p>
@@ -140,6 +178,8 @@ export function LinePromptDialog(props: Props) {
             {props.linked ? "เสร็จสิ้น" : "ไว้ทีหลัง"}
           </button>
         </div>
+        </>
+        )}
       </div>
     </dialog>
   );
