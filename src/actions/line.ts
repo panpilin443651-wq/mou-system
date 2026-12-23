@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
 import { canManageSystem } from "@/lib/permissions";
 import { isLinePushEnabled, linePush, notificationFlex } from "@/lib/line";
+import { LINE_PROMPT_DISMISS } from "@/lib/line-prompt";
 
 // ============================================================================
 // ผูก/ยกเลิกการผูกบัญชี LINE ของผู้ใช้ที่เข้าสู่ระบบอยู่ (หน้า "บัญชีของฉัน")
@@ -34,6 +35,22 @@ export async function createLineLinkCodeAction(): Promise<LineActionState> {
     }
   }
   return { error: "สร้างรหัสไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };
+}
+
+/** สถานะการเชื่อมต่อ LINE ของตัวเอง - pop up ชวนเชื่อมต่อใช้ตรวจเป็นระยะหลังผู้ใช้ส่งรหัสในแชท */
+export async function lineLinkStatusAction(): Promise<{ linked: boolean }> {
+  const user = await requireUser();
+  const me = await db.user.findUnique({ where: { id: user.id }, select: { lineUserId: true } });
+  return { linked: Boolean(me?.lineUserId) };
+}
+
+/**
+ * ปิด pop up ชวนเชื่อมต่อ LINE (กด "ไว้ทีหลัง" / ปิด / เชื่อมต่อเสร็จแล้วกดเสร็จสิ้น) - ไม่แสดงอีก
+ * เก็บเป็นประวัติใน AuditLog (ไม่ต้องเพิ่มคอลัมน์) - ดู lib/line-prompt.ts
+ */
+export async function dismissLinePromptAction(): Promise<void> {
+  const user = await requireUser();
+  await writeAudit({ userId: user.id, action: LINE_PROMPT_DISMISS, entity: "User", entityId: user.id });
 }
 
 /** ยกเลิกการผูก LINE - หยุดส่งแจ้งเตือนเข้า LINE */

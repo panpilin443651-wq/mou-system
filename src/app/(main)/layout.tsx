@@ -15,6 +15,10 @@ import { SideNav } from "./side-nav";
 import { unreadCount } from "@/lib/notifications";
 import { getViewFiscalYear } from "@/lib/view-year";
 import { YearPicker } from "./year-picker";
+import { LinePromptDialog } from "./line-prompt-dialog";
+import { lineNotificationExamples, linePromptData } from "@/lib/line-prompt";
+import { lineAddFriendQr, lineAddFriendUrl, lineBasicId } from "@/lib/line";
+import { formatThaiDateTime } from "@/lib/datetime";
 
 // โฟลเดอร์ (main) ที่มีวงเล็บ = จัดกลุ่มไฟล์โดยไม่กลายเป็นส่วนหนึ่งของ URL
 // ทุกหน้าในกลุ่มนี้จะได้แถบเมนูนี้ และต้อง login ก่อนเสมอ
@@ -33,6 +37,9 @@ export default async function MainLayout({ children }: { children: React.ReactNo
 
   // กระดิ่ง: แจ้งเตือนที่ยังไม่อ่าน (เช่น ส่วนกลางตีกลับแผน/ผล) - มีแล้วกระดิ่งเป็นสีแดง
   const unread = await unreadCount(user.id);
+
+  // pop up ชวนเชื่อมต่อ LINE เมื่อเข้าสู่ระบบครั้งแรก (ทุกสิทธิ์) - ดู lib/line-prompt.ts
+  const linePrompt = await linePromptData(user.id);
 
   // แถบเลือกปีบัญชีที่จะดู (ทุกสิทธิ์) - ดู lib/view-year.ts
   const [years, viewYear] = await Promise.all([
@@ -147,6 +154,19 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         </aside>
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+
+      {linePrompt && (
+        <LinePromptDialog
+          examples={lineNotificationExamples(user.role)}
+          linked={linePrompt.linked}
+          linkedAtLabel={linePrompt.linkedAt ? formatThaiDateTime(linePrompt.linkedAt) : null}
+          code={linePrompt.code}
+          codeExpiresLabel={linePrompt.codeExpiresAt ? formatThaiDateTime(linePrompt.codeExpiresAt) : null}
+          basicId={lineBasicId()}
+          addFriendUrl={lineAddFriendUrl()}
+          qrUrl={lineAddFriendQr()}
+        />
+      )}
     </div>
   );
 }
