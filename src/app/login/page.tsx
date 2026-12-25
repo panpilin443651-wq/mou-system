@@ -96,47 +96,48 @@ export default async function LoginPage() {
   if (isDemoLoginEnabled()) return <DemoLogin />;
 
   return (
-    // พื้นหลังเป็นภาพสวนยางพารา-ภูเขา (public/login-bg.jpg) ตำแหน่งข้อความและการ์ด
-    // บนจอกว้างวางตามสัดส่วนของภาพต้นแบบ ใช้หน่วย vw จึงคงที่เมื่อย่อ-ขยายหน้าจอ
+    // พื้นหลังเป็นภาพสวนยางพารา-ภูเขาโทนเขียว-ทอง (public/login-bg.jpg ตัดจากภาพต้นแบบ "หน้าระบบ MOU.png")
+    // ตำแหน่งข้อความและการ์ดบนจอกว้างวางตามสัดส่วนของภาพต้นแบบ ใช้หน่วย vw จึงคงที่เมื่อย่อ-ขยายหน้าจอ
+    // สีในหน้านี้กำหนดเป็นค่าตายตัว ไม่ใช้ token ของธีม เพราะพื้นหลังเป็นภาพถ่ายเดิมเสมอแม้เปิดโหมดมืด
     <div
       className="relative isolate flex min-h-screen flex-col overflow-hidden bg-cover bg-[position:20%_center] lg:bg-center"
       style={{
         backgroundImage:
-          "url(/login-bg.jpg), linear-gradient(180deg, #3f9fe6 0%, #94cdf3 40%, #cfe9c4 70%, #2f8a3e 100%)",
+          "url(/login-bg.jpg), linear-gradient(180deg, #e9ecd6 0%, #b9cf9a 45%, #4f8a3c 75%, #0d4a22 100%)",
       }}
     >
       <main className="flex w-full flex-1 flex-col items-center justify-center gap-8 px-4 py-10 lg:flex-row lg:justify-between lg:gap-10 lg:py-12 lg:pl-[15vw] lg:pr-[10vw]">
         {/* ฝั่งซ้าย: ชื่อระบบ จอเล็กมีพื้นขาวโปร่งให้อ่านออก จอกว้างวางบนหมอกขาวในภาพ */}
         <section className="w-full max-w-xl rounded-3xl bg-white/60 px-6 py-7 backdrop-blur-sm sm:px-10 lg:max-w-none lg:flex-1 lg:-translate-y-[4.5vh] lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <MouWordmark />
-          <h1 className="mt-6 text-xl font-bold leading-snug text-brand-800 sm:text-3xl lg:mt-[2.6vw] lg:text-[clamp(1.5rem,2.1vw,2.4rem)]">
+          <h1 className="mt-6 text-xl font-bold leading-snug text-[#0a3c18] sm:text-3xl lg:mt-[2.6vw] lg:text-[clamp(1.5rem,2.1vw,2.4rem)]">
             ระบบรายงานผลตามบันทึกข้อตกลง
           </h1>
-          <p className="mt-3 text-base leading-relaxed text-slate-900 sm:text-xl lg:mt-[1.2vw] lg:text-[clamp(1.05rem,1.55vw,1.7rem)]">
+          <p className="mt-3 text-base leading-relaxed text-[#1c241c] sm:text-xl lg:mt-[1.2vw] lg:text-[clamp(1.05rem,1.55vw,1.7rem)]">
             การประเมินผลการดำเนินงานของส่วนงาน
             <br />
             และหน่วยงานที่ไม่สังกัดส่วนงาน
           </p>
         </section>
 
-        {/* ฝั่งขวา: การ์ดเข้าสู่ระบบแบบกระจกฝ้า */}
-        <section className="w-full max-w-md shrink-0 rounded-3xl border border-white/80 bg-white/85 px-6 py-8 shadow-2xl shadow-brand-900/20 backdrop-blur-md sm:px-10 sm:py-10 lg:w-[33vw] lg:min-w-[420px] lg:max-w-[600px] lg:flex lg:min-h-[35.3vw] lg:flex-col lg:justify-center lg:px-[2.9vw] lg:py-[2.4vw]">
+        {/* ฝั่งขวา: การ์ดเข้าสู่ระบบสีครีม ขอบทอง */}
+        <section className="w-full max-w-md shrink-0 rounded-3xl border-2 border-[#d9ad4f] bg-gradient-to-b from-[#fdfaf1] to-[#f7f1dc] px-6 py-8 text-[#1c241c] shadow-[inset_0_0_0_3px_rgba(255,255,255,0.75),0_24px_60px_-16px_rgba(6,40,18,0.55)] sm:px-10 sm:py-10 lg:w-[33vw] lg:min-w-[420px] lg:max-w-[600px] lg:flex lg:min-h-[35.3vw] lg:flex-col lg:justify-center lg:px-[2.9vw] lg:py-[2.4vw]">
           <div className="mb-7 flex items-center gap-5 lg:mb-[2.6vw] lg:pl-[1.5vw]">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-900 text-white sm:h-[4.75rem] sm:w-[4.75rem]">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#0b3d1c] text-white shadow-md sm:h-[4.75rem] sm:w-[4.75rem]">
               <svg viewBox="0 0 24 24" className="h-8 w-8 sm:h-10 sm:w-10" fill="currentColor" aria-hidden>
                 <circle cx="12" cy="7.5" r="4.5" />
                 <path d="M3 21c0-4.4 4-7.5 9-7.5s9 3.1 9 7.5z" />
               </svg>
             </span>
             <div>
-              <h2 className="text-2xl font-bold text-brand-900 sm:text-[2.1rem]">เข้าสู่ระบบ</h2>
-              <p className="mt-1 text-sm text-slate-700">กรุณากรอกข้อมูลเพื่อเข้าใช้งานระบบ</p>
+              <h2 className="text-2xl font-bold text-[#09411f] sm:text-[2.1rem]">เข้าสู่ระบบ</h2>
+              <p className="mt-1 text-sm text-[#3a4636]">กรุณากรอกข้อมูลเพื่อเข้าใช้งานระบบ</p>
             </div>
           </div>
 
           <LoginForm />
 
-          <p className="mt-8 border-t border-slate-200 pt-6 lg:mt-[2.4vw] lg:pt-[2.2vw] text-center text-sm text-slate-800">
+          <p className="mt-8 border-t border-[#e3d7b6] pt-6 lg:mt-[2.4vw] lg:pt-[2.2vw] text-center text-sm text-[#2a2f28]">
             © สงวนลิขสิทธิ์ โดย การยางแห่งประเทศไทย
           </p>
         </section>
@@ -160,12 +161,12 @@ function MouWordmark() {
           </defs>
           <path d="M10 52 C 70 6, 160 -2, 196 34 C 165 14, 95 14, 18 56 Z" fill="url(#mou-gold)" />
         </svg>
-        <span className="relative block text-7xl font-extrabold leading-none tracking-tight text-brand-900 sm:text-8xl lg:text-[clamp(4.5rem,6.9vw,8rem)]">
+        <span className="relative block text-7xl font-extrabold leading-none tracking-tight text-[#063d1c] sm:text-8xl lg:text-[clamp(4.5rem,6.9vw,8rem)]">
           MOU
         </span>
-        <span className="absolute inset-x-0 bottom-0 h-1 rounded-full bg-gradient-to-r from-accent-600 via-accent-400 to-accent-200 lg:h-[0.3vw]" />
+        <span className="absolute inset-x-0 bottom-0 h-1 rounded-full bg-gradient-to-r from-[#b98a1e] via-[#e3b34a] to-[#f6e3a6] lg:h-[0.3vw]" />
       </div>
-      <div className="text-base font-semibold leading-snug text-brand-800 sm:text-xl lg:text-[clamp(1rem,1.38vw,1.55rem)]">
+      <div className="text-base font-semibold leading-snug text-[#0f4a24] sm:text-xl lg:text-[clamp(1rem,1.38vw,1.55rem)]">
         <span className="block">PERFORMANCE AGREEMENT</span>
         <span className="block">Management System</span>
       </div>
