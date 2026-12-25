@@ -9,7 +9,7 @@ import {
 } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { logoutAction } from "@/actions/auth";
-import { Logo } from "@/components/logo";
+import Image from "next/image";
 import { MobileNav } from "./mobile-nav";
 import { SideNav } from "./side-nav";
 import { unreadCount } from "@/lib/notifications";
@@ -78,20 +78,27 @@ export default async function MainLayout({ children }: { children: React.ReactNo
         <div className="absolute inset-0 bg-gradient-to-b from-page/55 to-page/35" />
       </div>
 
-      {/* แถบหัวเว็บเขียวไล่เฉด ตัวหนังสือขาว ตามแบบระบบอื่นของ กยท. */}
-      <header className="bg-gradient-to-r from-header-from to-header-to text-white shadow-md print:hidden">
+      {/* แถบหัวเว็บเขียวป่าไล่เฉด ขอบล่างทอง ตัวหนังสือขาว (โทนเดียวกับหน้าเข้าสู่ระบบ) */}
+      <header className="border-b-2 border-accent-400 bg-gradient-to-r from-header-from to-header-to text-white shadow-md print:hidden">
         {/* relative จำเป็นสำหรับให้เมนูมือถือเลื่อนลงมาวางตำแหน่งถูกต้อง */}
         <div className="relative mx-auto flex max-w-[120rem] items-center gap-3 px-4 py-3 lg:px-6">
           <MobileNav links={links} />
 
           <Link href={homePath(user)} className="flex min-w-0 flex-1 items-center gap-2.5">
-            {/* ตรารองพื้นวงกลมสีขาว ให้เห็นชัดบนแถบเขียว */}
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-white/70">
-              <Logo size={36} className="h-9 w-9" />
-            </span>
+            {/* ไอคอนระบบ MOU Alert (public/mou-icon.png มีขอบวงกลมในตัว ไม่ต้องรองพื้น) */}
+            <Image
+              src="/mou-icon.png"
+              alt="ไอคอนระบบ MOU Alert"
+              width={52}
+              height={52}
+              priority
+              className="h-12 w-12 shrink-0 drop-shadow-md sm:h-[52px] sm:w-[52px]"
+            />
             <span className="min-w-0">
               {/* ชื่อระบบยาว ให้ขึ้นบรรทัดใหม่ได้ไม่เกิน 2 บรรทัด แทนการตัดท้ายทิ้ง */}
-              <span className="line-clamp-2 text-sm font-semibold leading-snug text-white">
+              {/* จอมือถือที่แคบ แสดงชื่อสั้นแทน ไม่ให้ชื่อยาวถูกบีบจนอ่านไม่ออก */}
+              <span className="block truncate text-sm font-semibold text-white sm:hidden">ระบบ MOU</span>
+              <span className="hidden text-sm font-semibold leading-snug text-white sm:line-clamp-2">
                 ระบบรายงานผลการดำเนินงานตามบันทึกข้อตกลงของส่วนงานและหน่วยงานที่ไม่สังกัดส่วนงาน
               </span>
               <span className="block truncate text-xs text-white/80">
@@ -118,6 +125,30 @@ export default async function MainLayout({ children }: { children: React.ReactNo
             )}
           </Link>
 
+          {/* ชื่อ-สกุลผู้ใช้ที่เข้าสู่ระบบ + สิทธิ์ (จอมือถือซ่อน ดูได้ที่เมนูบัญชีของฉัน) */}
+          <Link
+            href="/account"
+            title={`${user.name} · ${ROLE_LABEL[user.role]}`}
+            className="hidden shrink-0 items-center gap-2.5 rounded-lg px-1.5 py-1 transition hover:bg-white/10 sm:flex"
+          >
+            <span className="max-w-56 text-right leading-tight">
+              <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
+              <span className="block truncate text-xs text-accent-200">
+                {ROLE_LABEL[user.role]}
+                {department ? ` ${department.code}` : ""}
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-b from-accent-300 to-accent-500 text-header-from ring-2 ring-white/80"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
+                <circle cx="12" cy="8" r="4.2" />
+                <path d="M3.8 20.5c0-4.3 3.7-7.2 8.2-7.2s8.2 2.9 8.2 7.2z" />
+              </svg>
+            </span>
+          </Link>
+
           <form action={logoutAction}>
             <button
               type="submit"
@@ -132,7 +163,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       {viewYear && years.length > 0 && (
         <div
           className={`border-b print:hidden ${
-            viewYear.isActive ? "border-slate-200 bg-slate-50" : "border-amber-200 bg-amber-50"
+            viewYear.isActive ? "border-accent-200 bg-accent-50/95" : "border-amber-200 bg-amber-50"
           }`}
         >
           <div className="mx-auto flex max-w-[120rem] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 lg:px-6">

@@ -7,6 +7,7 @@
    ในแต่ละหน้า เวลาจะเปลี่ยนโทนสีทั้งระบบจึงแก้แค่ไฟล์นี้ไฟล์เดียว
 
    ธีมเขียวแบบระบบอื่นของ กยท. (RAOT Stakeholder Management) - 2 ต.ค. 2569
+   ปรับโทนตามภาพต้นแบบหน้าระบบ MOU (25 ธ.ค. 2569): เขียวป่าเข้ม + ทอง + พื้นครีม
    แถบหัวเว็บเขียวไล่เฉด (header-from → header-to) ตัวหนังสือขาว
    brand  = เขียว ใช้กับปุ่มหลัก ลิงก์ หัวข้อ และสิ่งที่กำลังถูกเลือกอยู่
    accent = เหลือง ใช้เน้นเฉพาะจุดสำคัญ ไม่ใช้เป็นพื้นกว้าง เพราะอ่านยาก
@@ -26,35 +27,35 @@
   /* สีหลัก - เขียว โทนเดียวกับวงกลมในตราสัญลักษณ์
      brand-700 คือสีเขียวหลักที่ใช้กับปุ่ม (ตัวหนังสือขาวอ่านชัด) ส่วน brand-800 เข้มกว่าชัดเจน
      จึงใช้เป็นสีตอนเอาเมาส์ไปชี้ ผู้ใช้จะเห็นว่าปุ่มตอบสนอง */
-  --color-brand-50: #edf8f0;
-  --color-brand-100: #d3eedb;
-  --color-brand-200: #a7dcb6;
-  --color-brand-300: #72c48a;
-  --color-brand-400: #43a862;
-  --color-brand-500: #279048;
-  --color-brand-600: #1b7a3b;
-  --color-brand-700: #156532;
-  --color-brand-800: #0f5028;
-  --color-brand-900: #0a3a1d;
+  --color-brand-50: #eef6ef;
+  --color-brand-100: #d5e9d8;
+  --color-brand-200: #a9d1b0;
+  --color-brand-300: #76b383;
+  --color-brand-400: #4a9358;
+  --color-brand-500: #2e7a3e;
+  --color-brand-600: #236a33;
+  --color-brand-700: #1a5a2b;
+  --color-brand-800: #0f4520;
+  --color-brand-900: #08321a;
 
   /* สีหัวข้อ - เขียวหลัก ค่าเดียวกับ brand-700 ให้ทั้งระบบเป็นโทนเดียวกัน */
-  --color-heading: #156532;
+  --color-heading: #134a24;
 
   /* แถบหัวเว็บ เขียวเข้มไล่ไปเขียวสด */
-  --color-header-from: #0c5a2e;
-  --color-header-to: #2fa84a;
+  --color-header-from: #052e14;
+  --color-header-to: #1f6a33;
 
   /* สีเน้น - เหลือง accent-400 ใกล้กับหยดน้ำยางในตราสัญลักษณ์ */
-  --color-accent-50: #fffbea;
-  --color-accent-100: #fff3c4;
-  --color-accent-200: #ffe58a;
-  --color-accent-300: #fdd34d;
-  --color-accent-400: #f5b81f;
-  --color-accent-500: #e0a00b;
-  --color-accent-600: #b97f07;
-  --color-accent-700: #93600b;
-  --color-accent-800: #784c10;
-  --color-accent-900: #633f11;
+  --color-accent-50: #fdf9ec;
+  --color-accent-100: #f9efcc;
+  --color-accent-200: #f1dd9a;
+  --color-accent-300: #e6c66a;
+  --color-accent-400: #d9ad4f;
+  --color-accent-500: #c4952f;
+  --color-accent-600: #a67a22;
+  --color-accent-700: #84601d;
+  --color-accent-800: #6b4d1c;
+  --color-accent-900: #5a411b;
 
   /* เทากลาง (ไม่อมฟ้า ไม่อมเหลือง) ใช้กับเส้นขอบและตัวหนังสือรอง */
   --color-slate-50: #f7f8f7;
@@ -74,10 +75,10 @@
      brand-ink = ตัวหนังสือสีเขียว (แยกจาก brand-800 ที่เป็นพื้นปุ่มตอนชี้เมาส์)
      tooltip   = พื้นป้ายข้อความลอยบนกราฟ ต้องเข้มเสมอเพราะตัวหนังสือเป็นสีขาว
      scrim     = ม่านทึบหลังเมนูมือถือ */
-  --color-surface: #ffffff;
-  --color-page: #f4f6f4;
+  --color-surface: #fffdf8;
+  --color-page: #f6f3e8;
   --color-ink: #1c1f1c;
-  --color-brand-ink: #0f5028;
+  --color-brand-ink: #0f4520;
   --color-tooltip: #2b2f2b;
   --color-scrim: #111311;
 }
